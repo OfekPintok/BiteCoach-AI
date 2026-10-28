@@ -1,8 +1,10 @@
 package com.bitecoach.sdk
 
 import android.content.Context
+import com.bitecoach.sdk.api.events.ParseMealEvent
+import com.bitecoach.sdk.api.models.MealData
 import com.bitecoach.sdk.internal.BiteCoachSdkClientImpl
-import com.bitecoach.sdk.models.MealData
+import com.bitecoach.sdk.internal.config.BiteCoachSdkConfig
 import kotlinx.coroutines.flow.Flow
 
 public interface BiteCoachSdkClient {
@@ -49,5 +51,5 @@ public interface BiteCoachSdkClient {
 
     public suspend fun parseMeal(text: String): Result<MealData>
 
-    public fun parseMealStream(text: String): Flow<String>
+    public fun parseMealStream(text: String): Flow<ParseMealEvent>
 }

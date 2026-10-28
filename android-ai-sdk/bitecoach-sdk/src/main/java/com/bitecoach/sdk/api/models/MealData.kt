@@ -1,4 +1,4 @@
-package com.bitecoach.sdk.models
+package com.bitecoach.sdk.api.models
 
 public data class MealData(
     val calories: Int,

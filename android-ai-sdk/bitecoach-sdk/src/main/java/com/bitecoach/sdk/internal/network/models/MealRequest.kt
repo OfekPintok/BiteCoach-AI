@@ -1,7 +1,7 @@
 package com.bitecoach.sdk.internal.network.models
 
-import com.bitecoach.sdk.BiteCoachException
-import com.bitecoach.sdk.models.MealData
+import com.bitecoach.sdk.api.models.BiteCoachException
+import com.bitecoach.sdk.api.models.MealData
 import kotlinx.serialization.SerialName
 import kotlinx.serialization.Serializable
 import kotlin.math.abs

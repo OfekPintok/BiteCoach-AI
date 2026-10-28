@@ -1,11 +1,11 @@
 package com.bitecoach.sdk.internal
 
-import com.bitecoach.sdk.BiteCoachException
-import com.bitecoach.sdk.BiteCoachSdkConfig
+import com.bitecoach.sdk.api.models.BiteCoachException
+import com.bitecoach.sdk.internal.config.BiteCoachSdkConfig
 import com.bitecoach.sdk.internal.di.DiContainer
 import com.bitecoach.sdk.internal.network.api.AiProxyApi
 import com.bitecoach.sdk.internal.network.models.ParseMealResponse
-import com.bitecoach.sdk.models.MealData
+import com.bitecoach.sdk.api.models.MealData
 import io.mockk.every
 import io.mockk.mockk
 import io.mockk.verify

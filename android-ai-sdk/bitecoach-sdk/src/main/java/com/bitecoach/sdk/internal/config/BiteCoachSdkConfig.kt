@@ -1,4 +1,4 @@
-package com.bitecoach.sdk
+package com.bitecoach.sdk.internal.config
 
 import android.content.Context
 

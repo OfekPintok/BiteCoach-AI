@@ -1,6 +1,6 @@
 package com.bitecoach.sdk.internal.network.models
 
-import com.bitecoach.sdk.BiteCoachException
+import com.bitecoach.sdk.api.models.BiteCoachException
 import kotlinx.serialization.json.Json
 import org.junit.Assert.assertEquals
 import org.junit.Assert.assertThrows

@@ -1,6 +1,6 @@
 package com.bitecoach.sdk.internal.di
 
-import com.bitecoach.sdk.BiteCoachSdkConfig
+import com.bitecoach.sdk.internal.config.BiteCoachSdkConfig
 import com.bitecoach.sdk.internal.network.NetworkModule
 import com.bitecoach.sdk.internal.network.api.AiProxyApi
 

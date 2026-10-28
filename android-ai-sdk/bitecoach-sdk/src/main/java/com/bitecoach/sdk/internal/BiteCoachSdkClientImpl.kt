@@ -1,12 +1,17 @@
 package com.bitecoach.sdk.internal
 
 import com.bitecoach.sdk.BiteCoachSdkClient
-import com.bitecoach.sdk.BiteCoachSdkConfig
+import com.bitecoach.sdk.api.events.ParseMealEvent
+import com.bitecoach.sdk.api.models.BiteCoachException
+import com.bitecoach.sdk.api.models.MealData
+import com.bitecoach.sdk.internal.config.BiteCoachSdkConfig
 import com.bitecoach.sdk.internal.di.DiContainer
-import com.bitecoach.sdk.models.MealData
+import com.bitecoach.sdk.internal.network.api.AiProxyApi
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.flow.Flow
-import kotlinx.coroutines.flow.emptyFlow
+import kotlinx.coroutines.flow.catch
+import kotlinx.coroutines.flow.flowOn
+import kotlinx.coroutines.flow.map
 import kotlinx.coroutines.withContext
 
 internal class BiteCoachSdkClientImpl(
@@ -23,7 +28,18 @@ internal class BiteCoachSdkClientImpl(
         }
     }
 
-    override fun parseMealStream(text: String): Flow<String> {
-        return emptyFlow()
-    }
+    override fun parseMealStream(text: String): Flow<ParseMealEvent> =
+        diContainer.aiProxyApi.fetchMealStream(text)
+            .map { rawEvent ->
+                when (rawEvent) {
+                    is AiProxyApi.RawStreamEvent.Status -> ParseMealEvent.StatusUpdate(rawEvent.message)
+                    is AiProxyApi.RawStreamEvent.Completed -> ParseMealEvent.Result(rawEvent.response.toPublicModel())
+                }
+            }
+            .catch { e ->
+                val sdkError = e as? BiteCoachException
+                    ?: BiteCoachException.MealParsingStreamException(e.message ?: "Stream error", e)
+                emit(ParseMealEvent.Error(sdkError))
+            }
+            .flowOn(Dispatchers.IO)
 }
