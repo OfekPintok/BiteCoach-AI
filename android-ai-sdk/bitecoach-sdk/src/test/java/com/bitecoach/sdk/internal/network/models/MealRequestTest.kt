@@ -1,6 +1,7 @@
 package com.bitecoach.sdk.internal.network.models
 
 import com.bitecoach.sdk.api.models.BiteCoachException
+import com.bitecoach.sdk.api.models.MealItem
 import kotlinx.serialization.json.Json
 import org.junit.Assert.assertEquals
 import org.junit.Assert.assertThrows
@@ -26,32 +27,32 @@ class MealRequestTest {
         assertEquals("grilled chicken salad", request.rawInputText)
     }
 
+    private fun dto(
+        name: String = "chicken",
+        quantity: String = "150g",
+        grams: Int = 150,
+        calories: Int = 435,
+        protein: Int = 35,
+        carbs: Int = 40,
+        fat: Int = 15,
+        water: Int = 300
+    ) = ParseMealItemDto(name, quantity, grams, calories, protein, carbs, fat, water)
+
     @Test
     fun testParseMealResponseDeserialization() {
-        val jsonInput = """{"cal":450,"pro":35,"carb":40,"fat":15,"water":250}"""
+        val jsonInput = """{"items":[{"name":"rice","qty":"1 cup","grams":158,"cal":205,"pro":4,"carb":45,"fat":0,"water":0}]}"""
         val response = json.decodeFromString<ParseMealResponse>(jsonInput)
 
-        assertEquals(450, response.calories)
-        assertEquals(35, response.protein)
-        assertEquals(40, response.carbs)
-        assertEquals(15, response.fat)
-        assertEquals(250, response.water)
+        assertEquals(1, response.items.size)
+        assertEquals(ParseMealItemDto("rice", "1 cup", 158, 205, 4, 45, 0, 0), response.items[0])
     }
 
     @Test
     fun testToPublicModelSuccess() {
-        // protein*4 (140) + carbs*4 (160) + fat*9 (135) = 435 cals.
-        // Calorie input = 435. Deviation = 0.
-        val response = ParseMealResponse(
-            calories = 435,
-            protein = 35,
-            carbs = 40,
-            fat = 15,
-            water = 300
-        )
+        // protein*4 (140) + carbs*4 (160) + fat*9 (135) = 435 cals. Deviation = 0.
+        val mealData = ParseMealResponse(listOf(dto())).toPublicModel()
 
-        val mealData = response.toPublicModel()
-
+        assertEquals(listOf(MealItem("chicken", "150g", 150, 435, 35, 40, 15, 300)), mealData.items)
         assertEquals(435, mealData.calories)
         assertEquals(35, mealData.protein)
         assertEquals(40, mealData.carbs)
@@ -60,73 +61,92 @@ class MealRequestTest {
     }
 
     @Test
-    fun testToPublicModelWithinAllowedDeviation() {
-        // Calculated cals = 35*4 + 40*4 + 15*9 = 435.
-        // Allowed deviation = 20% of 435 = 87.
-        // Actual calories = 450 (deviation = 15 <= 87).
+    fun testToPublicModelTotalsAreSumOfItems() {
         val response = ParseMealResponse(
-            calories = 450,
-            protein = 35,
-            carbs = 40,
-            fat = 15,
-            water = 0
+            listOf(
+                dto(name = "rice", calories = 205, protein = 4, carbs = 45, fat = 1, water = 10),
+                dto(name = "chicken", calories = 248, protein = 46, carbs = 0, fat = 7, water = 20)
+            )
         )
 
         val mealData = response.toPublicModel()
+
+        assertEquals(2, mealData.items.size)
+        assertEquals(453, mealData.calories)
+        assertEquals(50, mealData.protein)
+        assertEquals(45, mealData.carbs)
+        assertEquals(8, mealData.fat)
+        assertEquals(30, mealData.water)
+    }
+
+    @Test
+    fun testToPublicModelWithinAllowedDeviation() {
+        // Calculated cals = 435. Allowed deviation = 87. Actual deviation = 15.
+        val mealData = ParseMealResponse(listOf(dto(calories = 450, water = 0))).toPublicModel()
         assertEquals(450, mealData.calories)
     }
 
     @Test
-    fun testToPublicModelThrowsNegativeValueException() {
-        val response = ParseMealResponse(
-            calories = -50,
-            protein = 20,
-            carbs = 20,
-            fat = 5,
-            water = 0
-        )
-
+    fun testToPublicModelThrowsWhenItemsEmpty() {
         val exception = assertThrows(BiteCoachException.HallucinationException::class.java) {
-            response.toPublicModel()
+            ParseMealResponse(emptyList()).toPublicModel()
+        }
+        assertEquals("No nutritional value detected in the input", exception.message)
+    }
+
+    @Test
+    fun testToPublicModelThrowsNegativeValueException() {
+        val exception = assertThrows(BiteCoachException.HallucinationException::class.java) {
+            ParseMealResponse(listOf(dto(calories = -50, protein = 20, carbs = 20, fat = 5, water = 0))).toPublicModel()
         }
         assertEquals("AI generated negative macro values", exception.message)
     }
 
     @Test
     fun testToPublicModelThrowsZeroNutritionalValueException() {
-        val response = ParseMealResponse(
-            calories = 0,
-            protein = 0,
-            carbs = 0,
-            fat = 0,
-            water = 0
-        )
-
         val exception = assertThrows(BiteCoachException.HallucinationException::class.java) {
-            response.toPublicModel()
+            ParseMealResponse(listOf(dto(calories = 0, protein = 0, carbs = 0, fat = 0, water = 0))).toPublicModel()
         }
         assertEquals("No nutritional value detected in the input", exception.message)
     }
 
     @Test
     fun testToPublicModelThrowsPhysicsViolationDeviationTooHigh() {
-        // Calculated cals = 10*4 + 10*4 + 2*9 = 98.
-        // Allowed deviation = maxOf(15, 19) = 19.
-        // Input calories = 500 (deviation = 402 > 19).
-        val response = ParseMealResponse(
-            calories = 500,
-            protein = 10,
-            carbs = 10,
-            fat = 2,
-            water = 0
-        )
-
+        // Calculated cals = 98. Allowed deviation = 19. Deviation = 402.
         val exception = assertThrows(BiteCoachException.HallucinationException::class.java) {
-            response.toPublicModel()
+            ParseMealResponse(listOf(dto(calories = 500, protein = 10, carbs = 10, fat = 2, water = 0))).toPublicModel()
         }
         assertEquals(
             "Physics violation: Calories (500) deviate too much from calculated macros (98)",
             exception.message
         )
+    }
+
+    @Test
+    fun testToPublicModelThrowsWhenNameBlank() {
+        assertThrows(BiteCoachException.HallucinationException::class.java) {
+            ParseMealResponse(listOf(dto(name = "  "))).toPublicModel()
+        }
+    }
+
+    @Test
+    fun testToPublicModelThrowsWhenQuantityBlank() {
+        assertThrows(BiteCoachException.HallucinationException::class.java) {
+            ParseMealResponse(listOf(dto(quantity = ""))).toPublicModel()
+        }
+    }
+
+    @Test
+    fun testToPublicModelThrowsWhenGramsNotPositive() {
+        assertThrows(BiteCoachException.HallucinationException::class.java) {
+            ParseMealResponse(listOf(dto(grams = 0))).toPublicModel()
+        }
+    }
+
+    @Test
+    fun testToPublicModelFailsWhenAnySingleItemInvalid() {
+        assertThrows(BiteCoachException.HallucinationException::class.java) {
+            ParseMealResponse(listOf(dto(), dto(calories = -1))).toPublicModel()
+        }
     }
 }

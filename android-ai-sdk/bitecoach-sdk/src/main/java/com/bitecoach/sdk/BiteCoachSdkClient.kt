@@ -22,6 +22,14 @@ public interface BiteCoachSdkClient {
             return this
         }
 
+        /**
+         * Enables or disables the on-device meal parse cache (enabled by default).
+         *
+         * When enabled, validated results for previously parsed prompts are stored locally
+         * and returned immediately on subsequent calls to [parseMeal] or [parseMealStream]
+         * (for example, when replaying a prompt for a Quick-Add feature) without making
+         * a network or LLM request.
+         */
         public fun setEnableLocalCache(enable: Boolean): Builder {
             this.enableLocalCache = enable
             return this
