@@ -48,7 +48,11 @@ internal class AiProxyApi(
     }
 
     private fun decodeMealResponse(rawJson: String): ParseMealResponse {
-        return jsonConfig.decodeFromString<ParseMealResponse>(rawJson)
+        try {
+            return jsonConfig.decodeFromString<ParseMealResponse>(rawJson)
+        } catch (e: Exception) {
+            throw BiteCoachException.ParsingException(e)
+        }
     }
 
     internal sealed interface RawStreamEvent {
@@ -86,6 +90,8 @@ internal class AiProxyApi(
                     val dto = decodeMealResponse(accumulatedJson.toString())
                     trySend(RawStreamEvent.Completed(dto))
                     close()
+                } catch (e: BiteCoachException.ParsingException) {
+                    close(e)
                 } catch (e: Exception) {
                     close(BiteCoachException.ParsingException(e))
                 }

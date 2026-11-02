@@ -13,12 +13,18 @@ public interface BiteCoachSdkClient {
         private val appContext = context.applicationContext
 
         private var apiKey: String? = null
-
+        private var baseUrl: String = "http://10.0.2.2:3000"
         private var enableLocalCache: Boolean = true
         private var timeoutSeconds: Int = 30
 
         public fun setApiKey(key: String): Builder {
             this.apiKey = key
+            return this
+        }
+
+        public fun setBaseUrl(baseUrl: String): Builder {
+            require(baseUrl.isNotBlank()) { "BiteCoach SDK: Base URL cannot be blank." }
+            this.baseUrl = baseUrl.trimEnd('/')
             return this
         }
 
@@ -50,7 +56,8 @@ public interface BiteCoachSdkClient {
                 apiKey = validApiKey,
                 applicationContext = appContext,
                 enableLocalCache = enableLocalCache,
-                timeoutSeconds = timeoutSeconds
+                timeoutSeconds = timeoutSeconds,
+                baseUrl = baseUrl
             )
 
             return BiteCoachSdkClientImpl(config)
