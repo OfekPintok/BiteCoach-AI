@@ -1,0 +1,108 @@
+package com.ofekpintok.bitecoach.mockbackend
+
+import io.ktor.client.engine.HttpClientEngine
+import io.ktor.client.engine.mock.MockEngine
+import io.ktor.client.engine.mock.MockRequestHandleScope
+import io.ktor.client.engine.mock.respond
+import io.ktor.client.request.HttpRequestData
+import io.ktor.client.request.HttpResponseData
+import io.ktor.http.ContentType
+import io.ktor.http.HttpHeaders
+import io.ktor.http.HttpMethod
+import io.ktor.http.HttpStatusCode
+import io.ktor.http.headersOf
+import kotlinx.coroutines.delay
+import kotlin.random.Random
+
+public typealias MockRouteHandler = suspend MockRequestHandleScope.(HttpRequestData) -> HttpResponseData
+
+public class MockBackendRouter(
+    public var chaosConfig: ChaosConfig = ChaosConfig()
+) {
+    private data class RouteEntry(
+        val method: HttpMethod,
+        val pathMatcher: (String) -> Boolean,
+        val handler: MockRouteHandler
+    )
+
+    private val routes = mutableListOf<RouteEntry>()
+    private var rng = Random(chaosConfig.randomSeed)
+
+    public fun updateChaos(config: ChaosConfig) {
+        chaosConfig = config
+        rng = Random(config.randomSeed)
+    }
+
+    public fun register(
+        method: HttpMethod,
+        exactPath: String,
+        handler: MockRouteHandler
+    ) {
+        val normalizedTarget = normalizePath(exactPath)
+        routes += RouteEntry(
+            method = method,
+            pathMatcher = { path -> normalizePath(path) == normalizedTarget },
+            handler = handler
+        )
+    }
+
+    public fun registerPrefix(
+        method: HttpMethod,
+        pathPrefix: String,
+        handler: MockRouteHandler
+    ) {
+        val normalizedPrefix = normalizePath(pathPrefix)
+        routes += RouteEntry(
+            method = method,
+            pathMatcher = { path -> normalizePath(path).startsWith(normalizedPrefix) },
+            handler = handler
+        )
+    }
+
+    public fun createEngine(): HttpClientEngine = MockEngine { request ->
+        val config = chaosConfig
+        if (config.latencyMs > 0L) {
+            delay(config.latencyMs)
+        }
+        config.forcedHttpCode?.let { forcedCode ->
+            return@MockEngine respondJson(
+                content = """{"error":"Forced chaos HTTP $forcedCode"}""",
+                status = HttpStatusCode.fromValue(forcedCode)
+            )
+        }
+        if (config.failureRate > 0.0 && rng.nextDouble() < config.failureRate) {
+            return@MockEngine respondJson(
+                content = """{"error":"Simulated chaos server error"}""",
+                status = HttpStatusCode.InternalServerError
+            )
+        }
+
+        val encodedPath = request.url.encodedPath
+        val match = routes.firstOrNull { entry ->
+            entry.method == request.method && entry.pathMatcher(encodedPath)
+        }
+
+        if (match != null) {
+            match.handler(this, request)
+        } else {
+            respondJson(
+                content = """{"error":"Route not found: ${request.method.value} $encodedPath"}""",
+                status = HttpStatusCode.NotFound
+            )
+        }
+    }
+
+    public companion object {
+        private fun normalizePath(path: String): String =
+            "/" + path.trim().removePrefix("/api/v1").trim('/')
+
+        public fun MockRequestHandleScope.respondJson(
+            content: String,
+            status: HttpStatusCode = HttpStatusCode.OK
+        ): HttpResponseData = respond(
+            content = content,
+            status = status,
+            headers = headersOf(HttpHeaders.ContentType, ContentType.Application.Json.toString())
+        )
+    }
+}

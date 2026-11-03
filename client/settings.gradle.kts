@@ -48,5 +48,23 @@ dependencyResolutionManagement {
     }
 }
 
+includeBuild("../android-ai-sdk") {
+    dependencySubstitution {
+        substitute(module("com.bitecoach:bitecoach-sdk")).using(project(":bitecoach-sdk"))
+    }
+}
+
 include(":androidApp")
 include(":shared")
+include(":core:common")
+include(":core:model")
+include(":core:network")
+include(":core:database")
+include(":core:datastore")
+include(":core:sync")
+include(":core:ai-parser")
+include(":core:designsystem")
+include(":core:ui")
+include(":core:navigation")
+include(":core:testing")
+include(":mock-backend")
