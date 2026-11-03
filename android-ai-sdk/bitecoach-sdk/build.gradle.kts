@@ -3,6 +3,9 @@ plugins {
     alias(libs.plugins.kotlin.serialization)
 }
 
+group = "com.bitecoach"
+version = "0.2.0"
+
 android {
     namespace = "com.bitecoach.sdk"
     compileSdk = 37

@@ -43,14 +43,14 @@ class SqliteMealCacheDataSourceTest {
     private fun entity(
         key: String = "key-1",
         prompt: String = "i ate 200g rice",
-        itemsJson: String = """[{"name":"rice","qty":"200g","grams":200,"cal":260,"pro":5,"carb":56,"fat":1,"water":130}]""",
+        payloadJson: String = """{"opening_text":"Got it!","items":[{"name":"rice","emoji":"🍚","qty":"200g","grams":200,"cal":260,"pro":5.0,"carb":56.0,"fat":1.0,"water":130}],"coach_tip":"Nice"}""",
         createdAt: Long = 1000L,
         lastAccessedAt: Long = 1000L,
         hitCount: Int = 1
     ) = CachedMealEntity(
         cacheKey = key,
         prompt = prompt,
-        itemsJson = itemsJson,
+        payloadJson = payloadJson,
         createdAt = createdAt,
         lastAccessedAt = lastAccessedAt,
         hitCount = hitCount

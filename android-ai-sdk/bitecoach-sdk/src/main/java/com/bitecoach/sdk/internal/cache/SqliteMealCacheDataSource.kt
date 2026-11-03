@@ -17,7 +17,7 @@ internal class MealCacheDbHelper(
             CREATE TABLE IF NOT EXISTS $TABLE_NAME (
                 $COL_CACHE_KEY TEXT PRIMARY KEY NOT NULL,
                 $COL_PROMPT TEXT NOT NULL,
-                $COL_ITEMS_JSON TEXT NOT NULL,
+                $COL_PAYLOAD_JSON TEXT NOT NULL,
                 $COL_CREATED_AT INTEGER NOT NULL,
                 $COL_LAST_ACCESSED_AT INTEGER NOT NULL,
                 $COL_HIT_COUNT INTEGER NOT NULL
@@ -42,7 +42,7 @@ internal class MealCacheDbHelper(
         const val TABLE_NAME = "meal_cache"
         const val COL_CACHE_KEY = "cache_key"
         const val COL_PROMPT = "prompt"
-        const val COL_ITEMS_JSON = "items_json"
+        const val COL_PAYLOAD_JSON = "payload_json"
         const val COL_CREATED_AT = "created_at"
         const val COL_LAST_ACCESSED_AT = "last_accessed_at"
         const val COL_HIT_COUNT = "hit_count"
@@ -60,7 +60,7 @@ internal class SqliteMealCacheDataSource(
             arrayOf(
                 MealCacheDbHelper.COL_CACHE_KEY,
                 MealCacheDbHelper.COL_PROMPT,
-                MealCacheDbHelper.COL_ITEMS_JSON,
+                MealCacheDbHelper.COL_PAYLOAD_JSON,
                 MealCacheDbHelper.COL_CREATED_AT,
                 MealCacheDbHelper.COL_LAST_ACCESSED_AT,
                 MealCacheDbHelper.COL_HIT_COUNT
@@ -75,7 +75,7 @@ internal class SqliteMealCacheDataSource(
             return CachedMealEntity(
                 cacheKey = cursor.getString(0),
                 prompt = cursor.getString(1),
-                itemsJson = cursor.getString(2),
+                payloadJson = cursor.getString(2),
                 createdAt = cursor.getLong(3),
                 lastAccessedAt = cursor.getLong(4),
                 hitCount = cursor.getInt(5)
@@ -87,7 +87,7 @@ internal class SqliteMealCacheDataSource(
         val values = ContentValues().apply {
             put(MealCacheDbHelper.COL_CACHE_KEY, entity.cacheKey)
             put(MealCacheDbHelper.COL_PROMPT, entity.prompt)
-            put(MealCacheDbHelper.COL_ITEMS_JSON, entity.itemsJson)
+            put(MealCacheDbHelper.COL_PAYLOAD_JSON, entity.payloadJson)
             put(MealCacheDbHelper.COL_CREATED_AT, entity.createdAt)
             put(MealCacheDbHelper.COL_LAST_ACCESSED_AT, entity.lastAccessedAt)
             put(MealCacheDbHelper.COL_HIT_COUNT, entity.hitCount)

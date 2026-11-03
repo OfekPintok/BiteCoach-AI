@@ -1,9 +1,8 @@
 package com.bitecoach.sdk.internal.cache
 
 import com.bitecoach.sdk.api.models.MealData
-import com.bitecoach.sdk.api.models.MealItem
 import com.bitecoach.sdk.internal.network.models.ParseMealItemDto
-import com.bitecoach.sdk.internal.network.models.toMealData
+import com.bitecoach.sdk.internal.network.models.ParseMealResponse
 import kotlinx.serialization.json.Json
 
 internal interface MealCacheRepository {
@@ -33,32 +32,16 @@ internal class DefaultMealCacheRepository(
                 return null
             }
 
-            val items = try {
-                val dtos = json.decodeFromString<List<ParseMealItemDto>>(entity.itemsJson)
-                dtos.map { dto ->
-                    MealItem(
-                        name = dto.name,
-                        quantity = dto.quantity,
-                        grams = dto.grams,
-                        calories = dto.calories,
-                        protein = dto.protein,
-                        carbs = dto.carbs,
-                        fat = dto.fat,
-                        water = dto.water
-                    )
-                }
+            val mealData = try {
+                val dto = json.decodeFromString<ParseMealResponse>(entity.payloadJson)
+                dto.toPublicModel()
             } catch (_: Exception) {
                 dataSource.delete(key)
                 return null
             }
 
-            if (items.isEmpty()) {
-                dataSource.delete(key)
-                return null
-            }
-
             dataSource.touch(key, now)
-            items.toMealData()
+            mealData
         } catch (_: Exception) {
             null
         }
@@ -73,24 +56,29 @@ internal class DefaultMealCacheRepository(
 
             val key = keyGenerator.generateKey(trimmed)
             val now = clock.nowMillis()
-            val dtos = mealData.items.map { item ->
-                ParseMealItemDto(
-                    name = item.name,
-                    quantity = item.quantity,
-                    grams = item.grams,
-                    calories = item.calories,
-                    protein = item.protein,
-                    carbs = item.carbs,
-                    fat = item.fat,
-                    water = item.water
-                )
-            }
-            val itemsJson = json.encodeToString(dtos)
+            val responseDto = ParseMealResponse(
+                openingText = mealData.openingText,
+                items = mealData.items.map { item ->
+                    ParseMealItemDto(
+                        name = item.name,
+                        emoji = item.emoji,
+                        portionDescription = item.portionDescription,
+                        grams = item.grams,
+                        calories = item.calories,
+                        protein = item.protein,
+                        carbs = item.carbs,
+                        fat = item.fat,
+                        water = item.water
+                    )
+                },
+                coachTip = mealData.coachTip
+            )
+            val payloadJson = json.encodeToString(responseDto)
 
             val entity = CachedMealEntity(
                 cacheKey = key,
                 prompt = trimmed,
-                itemsJson = itemsJson,
+                payloadJson = payloadJson,
                 createdAt = now,
                 lastAccessedAt = now,
                 hitCount = 1

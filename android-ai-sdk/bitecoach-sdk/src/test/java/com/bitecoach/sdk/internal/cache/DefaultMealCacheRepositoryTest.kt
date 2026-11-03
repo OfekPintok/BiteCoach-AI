@@ -1,5 +1,6 @@
 package com.bitecoach.sdk.internal.cache
 
+import com.bitecoach.sdk.api.models.MacroNutrients
 import com.bitecoach.sdk.api.models.MealData
 import com.bitecoach.sdk.api.models.MealItem
 import io.mockk.every
@@ -24,19 +25,23 @@ class DefaultMealCacheRepositoryTest {
     private lateinit var repository: DefaultMealCacheRepository
 
     private val sampleMealData = MealData(
+        openingText = "Great post-workout meal!",
         items = listOf(
-            MealItem("rice", "200g", 200, 260, 5, 56, 1, 130),
-            MealItem("chicken", "150g", 150, 248, 46, 0, 5, 95)
+            MealItem("rice", "🍚", "200g", 200, 260, 5.0, 56.0, 1.0, 130),
+            MealItem("chicken", "🍗", "150g", 150, 248, 46.0, 0.0, 5.0, 95)
         ),
-        calories = 508,
-        protein = 51,
-        carbs = 56,
-        fat = 6,
-        water = 225
+        totals = MacroNutrients(
+            calories = 508,
+            protein = 51.0,
+            carbs = 56.0,
+            fat = 6.0,
+            water = 225
+        ),
+        coachTip = "High protein supports muscle recovery."
     )
 
-    private val sampleItemsJson =
-        """[{"name":"rice","qty":"200g","grams":200,"cal":260,"pro":5,"carb":56,"fat":1,"water":130},{"name":"chicken","qty":"150g","grams":150,"cal":248,"pro":46,"carb":0,"fat":5,"water":95}]"""
+    private val samplePayloadJson =
+        """{"opening_text":"Great post-workout meal!","items":[{"name":"rice","emoji":"🍚","qty":"200g","grams":200,"cal":260,"pro":5.0,"carb":56.0,"fat":1.0,"water":130},{"name":"chicken","emoji":"🍗","qty":"150g","grams":150,"cal":248,"pro":46.0,"carb":0.0,"fat":5.0,"water":95}],"coach_tip":"High protein supports muscle recovery."}"""
 
     @Before
     fun setUp() {
@@ -57,11 +62,11 @@ class DefaultMealCacheRepositoryTest {
     }
 
     @Test
-    fun getReturnsMealDataWithRecomputedTotalsAndTouchesEntryOnCacheHit() = runTest {
+    fun getReturnsMealDataPreservingOpeningTextCoachTipEmojiAndTotalsOnCacheHit() = runTest {
         val storedEntity = CachedMealEntity(
             cacheKey = "key:i ate 200g rice",
             prompt = "i ate 200g rice",
-            itemsJson = sampleItemsJson,
+            payloadJson = samplePayloadJson,
             createdAt = currentTimeMillis - 10_000L,
             lastAccessedAt = currentTimeMillis - 5_000L,
             hitCount = 1
@@ -79,7 +84,7 @@ class DefaultMealCacheRepositoryTest {
         val storedEntity = CachedMealEntity(
             cacheKey = "key:i ate 200g rice",
             prompt = "i ate 200g rice",
-            itemsJson = sampleItemsJson,
+            payloadJson = samplePayloadJson,
             createdAt = currentTimeMillis,
             lastAccessedAt = currentTimeMillis,
             hitCount = 1
@@ -97,7 +102,7 @@ class DefaultMealCacheRepositoryTest {
         val expiredEntity = CachedMealEntity(
             cacheKey = "key:i ate 200g rice",
             prompt = "i ate 200g rice",
-            itemsJson = sampleItemsJson,
+            payloadJson = samplePayloadJson,
             createdAt = currentTimeMillis - MealCacheConstants.TTL_MILLIS - 5_000L,
             lastAccessedAt = currentTimeMillis - MealCacheConstants.TTL_MILLIS - 1L,
             hitCount = 3
@@ -124,7 +129,7 @@ class DefaultMealCacheRepositoryTest {
         val corruptedEntity = CachedMealEntity(
             cacheKey = "key:i ate 200g rice",
             prompt = "i ate 200g rice",
-            itemsJson = "{not-valid-json",
+            payloadJson = "{not-valid-json",
             createdAt = currentTimeMillis,
             lastAccessedAt = currentTimeMillis,
             hitCount = 1

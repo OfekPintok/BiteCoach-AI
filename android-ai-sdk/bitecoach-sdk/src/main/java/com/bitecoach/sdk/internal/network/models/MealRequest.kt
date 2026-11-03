@@ -1,11 +1,14 @@
 package com.bitecoach.sdk.internal.network.models
 
 import com.bitecoach.sdk.api.models.BiteCoachException
+import com.bitecoach.sdk.api.models.MacroNutrients
 import com.bitecoach.sdk.api.models.MealData
 import com.bitecoach.sdk.api.models.MealItem
 import kotlinx.serialization.SerialName
 import kotlinx.serialization.Serializable
 import kotlin.math.abs
+import kotlin.math.max
+import kotlin.math.round
 
 @Serializable
 internal data class ParseMealRequest(
@@ -15,16 +18,17 @@ internal data class ParseMealRequest(
 @Serializable
 internal data class ParseMealItemDto(
     @SerialName("name") val name: String,
-    @SerialName("qty") val quantity: String,
+    @SerialName("emoji") val emoji: String = DEFAULT_EMOJI,
+    @SerialName("qty") val portionDescription: String,
     @SerialName("grams") val grams: Int,
     @SerialName("cal") val calories: Int,
-    @SerialName("pro") val protein: Int,
-    @SerialName("carb") val carbs: Int,
-    @SerialName("fat") val fat: Int,
-    @SerialName("water") val water: Int
+    @SerialName("pro") val protein: Double,
+    @SerialName("carb") val carbs: Double,
+    @SerialName("fat") val fat: Double,
+    @SerialName("water") val water: Int = 0
 ) {
     fun toPublicModel(): MealItem {
-        if (name.isBlank() || quantity.isBlank()) {
+        if (name.isBlank() || portionDescription.isBlank()) {
             throw BiteCoachException.HallucinationException("AI generated an item without a name or quantity")
         }
 
@@ -32,47 +36,82 @@ internal data class ParseMealItemDto(
             throw BiteCoachException.HallucinationException("AI generated a non-positive weight for '$name'")
         }
 
-        if (calories < 0 || protein < 0 || carbs < 0 || fat < 0 || water < 0) {
+        if (!protein.isFinite() || !carbs.isFinite() || !fat.isFinite()) {
+            throw BiteCoachException.HallucinationException("AI generated non-finite macro values")
+        }
+
+        if (calories < 0 || protein < 0.0 || carbs < 0.0 || fat < 0.0 || water < 0) {
             throw BiteCoachException.HallucinationException("AI generated negative macro values")
         }
 
-        if ((calories + protein + carbs + fat + water) == 0) {
+        if (calories == 0 && protein == 0.0 && carbs == 0.0 && fat == 0.0 && water == 0) {
             throw BiteCoachException.HallucinationException("No nutritional value detected in the input")
         }
 
-        val calculatedCals = (protein * 4) + (carbs * 4) + (fat * 9)
-        val allowedDeviation = maxOf(15, (calculatedCals * 0.20).toInt())
+        val calculatedCals = (protein * 4.0) + (carbs * 4.0) + (fat * 9.0)
+        val allowedDeviation = max(15.0, calculatedCals * 0.20)
         val actualDeviation = abs(calculatedCals - calories)
 
         if (actualDeviation > allowedDeviation) {
             throw BiteCoachException.HallucinationException(
-                "Physics violation: Calories ($calories) deviate too much from calculated macros ($calculatedCals)"
+                "Physics violation: Calories ($calories) deviate too much from calculated macros (${calculatedCals.toInt()})"
             )
         }
 
-        return MealItem(name, quantity, grams, calories, protein, carbs, fat, water)
+        val resolvedEmoji = emoji.trim().ifEmpty { DEFAULT_EMOJI }
+
+        return MealItem(
+            name = name.trim(),
+            emoji = resolvedEmoji,
+            portionDescription = portionDescription.trim(),
+            grams = grams,
+            calories = calories,
+            protein = roundToOneDecimal(protein),
+            carbs = roundToOneDecimal(carbs),
+            fat = roundToOneDecimal(fat),
+            water = water
+        )
+    }
+
+    internal companion object {
+        const val DEFAULT_EMOJI = "🍽️"
     }
 }
 
 @Serializable
 internal data class ParseMealResponse(
-    @SerialName("items") val items: List<ParseMealItemDto>
+    @SerialName("opening_text") val openingText: String = "",
+    @SerialName("items") val items: List<ParseMealItemDto>,
+    @SerialName("coach_tip") val coachTip: String = ""
 ) {
     fun toPublicModel(): MealData {
         if (items.isEmpty()) {
             throw BiteCoachException.HallucinationException("No nutritional value detected in the input")
         }
 
-        return items.map { it.toPublicModel() }.toMealData()
+        val publicItems = items.map { it.toPublicModel() }
+        return publicItems.toMealData(
+            openingText = openingText.trim(),
+            coachTip = coachTip.trim()
+        )
     }
 }
 
+internal fun roundToOneDecimal(value: Double): Double = round(value * 10.0) / 10.0
+
 /** Builds a [MealData] whose totals are the sum of the given items. */
-internal fun List<MealItem>.toMealData(): MealData = MealData(
+internal fun List<MealItem>.toMealData(
+    openingText: String = "",
+    coachTip: String = ""
+): MealData = MealData(
+    openingText = openingText,
     items = this,
-    calories = sumOf { it.calories },
-    protein = sumOf { it.protein },
-    carbs = sumOf { it.carbs },
-    fat = sumOf { it.fat },
-    water = sumOf { it.water }
+    totals = MacroNutrients(
+        calories = sumOf { it.calories },
+        protein = roundToOneDecimal(sumOf { it.protein }),
+        carbs = roundToOneDecimal(sumOf { it.carbs }),
+        fat = roundToOneDecimal(sumOf { it.fat }),
+        water = sumOf { it.water }
+    ),
+    coachTip = coachTip
 )

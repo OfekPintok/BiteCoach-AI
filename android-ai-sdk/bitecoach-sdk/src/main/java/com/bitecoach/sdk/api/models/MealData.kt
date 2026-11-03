@@ -1,31 +1,42 @@
 package com.bitecoach.sdk.api.models
 
 /**
- * A single food item identified in a meal.
- *
- * @property name the food name, e.g. "cream cheese".
- * @property quantity the amount as a person would say it, for display, e.g. "1 tbsp" or "2 large".
- * @property grams the estimated weight of the whole [quantity], in grams.
+ * Aggregated macronutrients and hydration for a meal.
  */
-public data class MealItem(
-    val name: String,
-    val quantity: String,
-    val grams: Int,
+public data class MacroNutrients(
     val calories: Int,
-    val protein: Int,
-    val carbs: Int,
-    val fat: Int,
+    val protein: Double,
+    val carbs: Double,
+    val fat: Double,
     val water: Int
 )
 
 /**
- * The parsed result of a meal. The top-level nutrition values are always the sum of [items].
+ * A single food item identified in a meal.
+ *
+ * @property name the food name, e.g. "Honeycrisp Apple".
+ * @property emoji single emoji representing the item, e.g. "🍎".
+ * @property portionDescription the amount as a person would say it, for display, e.g. "2 units (~364g)".
+ * @property grams the estimated weight of the whole [portionDescription], in grams.
+ */
+public data class MealItem(
+    val name: String,
+    val emoji: String,
+    val portionDescription: String,
+    val grams: Int,
+    val calories: Int,
+    val protein: Double,
+    val carbs: Double,
+    val fat: Double,
+    val water: Int
+)
+
+/**
+ * The parsed result of a meal. [totals] are always computed from the sum of [items].
  */
 public data class MealData(
+    val openingText: String,
     val items: List<MealItem>,
-    val calories: Int,
-    val protein: Int,
-    val carbs: Int,
-    val fat: Int,
-    val water: Int
+    val totals: MacroNutrients,
+    val coachTip: String
 )

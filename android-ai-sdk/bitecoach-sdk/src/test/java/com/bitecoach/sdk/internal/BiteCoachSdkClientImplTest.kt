@@ -2,6 +2,7 @@ package com.bitecoach.sdk.internal
 
 import com.bitecoach.sdk.api.events.ParseMealEvent
 import com.bitecoach.sdk.api.models.BiteCoachException
+import com.bitecoach.sdk.api.models.MacroNutrients
 import com.bitecoach.sdk.api.models.MealData
 import com.bitecoach.sdk.api.models.MealItem
 import com.bitecoach.sdk.internal.cache.MealCacheRepository
@@ -36,16 +37,22 @@ class BiteCoachSdkClientImplTest {
     private lateinit var client: BiteCoachSdkClientImpl
 
     private val expectedMealData = MealData(
-        items = listOf(MealItem("chicken and rice", "1 plate", 300, 435, 35, 40, 15, 250)),
-        calories = 435,
-        protein = 35,
-        carbs = 40,
-        fat = 15,
-        water = 250
+        openingText = "Got it! Here is your lunch breakdown:",
+        items = listOf(MealItem("chicken and rice", "🍗", "1 plate", 300, 435, 35.0, 40.0, 15.0, 250)),
+        totals = MacroNutrients(
+            calories = 435,
+            protein = 35.0,
+            carbs = 40.0,
+            fat = 15.0,
+            water = 250
+        ),
+        coachTip = "Balanced carbs and protein!"
     )
 
     private val validResponse = ParseMealResponse(
-        listOf(ParseMealItemDto("chicken and rice", "1 plate", 300, 435, 35, 40, 15, 250))
+        openingText = "Got it! Here is your lunch breakdown:",
+        items = listOf(ParseMealItemDto("chicken and rice", "🍗", "1 plate", 300, 435, 35.0, 40.0, 15.0, 250)),
+        coachTip = "Balanced carbs and protein!"
     )
 
     @Before
@@ -82,7 +89,7 @@ class BiteCoachSdkClientImplTest {
     @Test
     fun parseMealReturnsFailureWhenHallucinationExceptionThrown() = runTest {
         val invalidResponse = ParseMealResponse(
-            listOf(ParseMealItemDto("mystery", "1", 100, -50, 10, 10, 2, 0))
+            items = listOf(ParseMealItemDto("mystery", "❓", "1", 100, -50, 10.0, 10.0, 2.0, 0))
         )
         every { aiProxyApi.parseMeal("invalid input") } returns invalidResponse
 
@@ -133,7 +140,7 @@ class BiteCoachSdkClientImplTest {
     @Test
     fun parseMealDoesNotStoreInCacheWhenHallucinationValidationFails() = runTest {
         val invalidResponse = ParseMealResponse(
-            listOf(ParseMealItemDto("mystery", "1", 100, -50, 10, 10, 2, 0))
+            items = listOf(ParseMealItemDto("mystery", "❓", "1", 100, -50, 10.0, 10.0, 2.0, 0))
         )
         coEvery { mealCacheRepository.get("invalid input") } returns null
         every { aiProxyApi.parseMeal("invalid input") } returns invalidResponse
@@ -178,7 +185,7 @@ class BiteCoachSdkClientImplTest {
     @Test
     fun parseMealStreamDoesNotStoreInCacheWhenStreamFailsOrHallucinates() = runTest {
         val invalidResponse = ParseMealResponse(
-            listOf(ParseMealItemDto("mystery", "1", 100, -50, 10, 10, 2, 0))
+            items = listOf(ParseMealItemDto("mystery", "❓", "1", 100, -50, 10.0, 10.0, 2.0, 0))
         )
         coEvery { mealCacheRepository.get("invalid input") } returns null
         every { aiProxyApi.fetchMealStream("invalid input") } returns flow {
