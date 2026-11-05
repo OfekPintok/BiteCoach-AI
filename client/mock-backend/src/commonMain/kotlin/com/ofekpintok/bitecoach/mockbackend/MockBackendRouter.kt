@@ -4,6 +4,7 @@ import io.ktor.client.engine.HttpClientEngine
 import io.ktor.client.engine.mock.MockEngine
 import io.ktor.client.engine.mock.MockRequestHandleScope
 import io.ktor.client.engine.mock.respond
+import io.ktor.client.engine.mock.toByteArray
 import io.ktor.client.request.HttpRequestData
 import io.ktor.client.request.HttpResponseData
 import io.ktor.http.ContentType
@@ -12,6 +13,10 @@ import io.ktor.http.HttpMethod
 import io.ktor.http.HttpStatusCode
 import io.ktor.http.headersOf
 import kotlinx.coroutines.delay
+import kotlinx.serialization.json.Json
+import kotlinx.serialization.json.JsonObject
+import kotlinx.serialization.json.buildJsonObject
+import kotlinx.serialization.json.jsonObject
 import kotlin.random.Random
 
 public typealias MockRouteHandler = suspend MockRequestHandleScope.(HttpRequestData) -> HttpResponseData
@@ -27,6 +32,31 @@ public class MockBackendRouter(
 
     private val routes = mutableListOf<RouteEntry>()
     private var rng = Random(chaosConfig.randomSeed)
+    private var currentUserJson: String = DEFAULT_USER_ME_JSON
+
+    init {
+        registerDefaultProfileRoutes()
+    }
+
+    private fun registerDefaultProfileRoutes() {
+        register(HttpMethod.Get, "/users/me") {
+            respondJson(currentUserJson, HttpStatusCode.OK)
+        }
+        register(HttpMethod.Put, "/users/me/goals") { request ->
+            val bodyText = request.body.toByteArray().decodeToString()
+            val payload = Json.parseToJsonElement(bodyText).jsonObject
+            val existing = Json.parseToJsonElement(currentUserJson).jsonObject
+            val updated: JsonObject = buildJsonObject {
+                existing.forEach { (k, v) -> put(k, v) }
+                payload["dailyGoals"]?.let { put("dailyGoals", it) }
+                if (payload.containsKey("bodyMetrics")) {
+                    payload["bodyMetrics"]?.let { put("bodyMetrics", it) }
+                }
+            }
+            currentUserJson = updated.toString()
+            respondJson(currentUserJson, HttpStatusCode.OK)
+        }
+    }
 
     public fun updateChaos(config: ChaosConfig) {
         chaosConfig = config
@@ -78,7 +108,7 @@ public class MockBackendRouter(
         }
 
         val encodedPath = request.url.encodedPath
-        val match = routes.firstOrNull { entry ->
+        val match = routes.lastOrNull { entry ->
             entry.method == request.method && entry.pathMatcher(encodedPath)
         }
 
@@ -93,6 +123,29 @@ public class MockBackendRouter(
     }
 
     public companion object {
+        public const val DEFAULT_USER_ME_JSON: String = """
+            {
+              "id": "usr_alex_01",
+              "name": "Alex Rivera",
+              "email": "alex.rivera@bitecoach.ai",
+              "dailyGoals": {
+                "calories": 1850,
+                "proteinGrams": 139.0,
+                "carbsGrams": 208.0,
+                "fatGrams": 51.0,
+                "waterMl": 2500
+              },
+              "bodyMetrics": {
+                "sex": "FEMALE",
+                "ageYears": 29,
+                "heightCm": 170,
+                "weightKg": 67.0,
+                "activityLevel": "LIGHTLY_ACTIVE",
+                "objective": "MAINTAIN"
+              }
+            }
+        """
+
         private fun normalizePath(path: String): String =
             "/" + path.trim().removePrefix("/api/v1").trim('/')
 

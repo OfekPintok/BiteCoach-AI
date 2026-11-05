@@ -18,6 +18,7 @@ import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.shape.CircleShape
 import androidx.compose.foundation.shape.RoundedCornerShape
+import androidx.compose.material3.Icon
 import androidx.compose.material3.Surface
 import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
@@ -32,6 +33,53 @@ import androidx.compose.ui.tooling.preview.Preview
 import androidx.compose.ui.unit.Dp
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
+import com.ofekpintok.bitecoach.core.designsystem.resources.Res
+import com.ofekpintok.bitecoach.core.designsystem.resources.cd_open_drawer_menu
+import com.ofekpintok.bitecoach.core.designsystem.resources.unit_kcal_format
+import org.jetbrains.compose.resources.stringResource
+
+@Composable
+public fun BiteCoachTopBar(
+    title: String,
+    onMenuClick: () -> Unit,
+    modifier: Modifier = Modifier
+) {
+    Surface(
+        modifier = modifier.fillMaxWidth(),
+        color = BiteCoachColors.SurfaceWhite,
+        shadowElevation = 2.dp
+    ) {
+        Box(
+            modifier = Modifier
+                .fillMaxWidth()
+                .height(56.dp)
+                .padding(horizontal = 16.dp),
+            contentAlignment = Alignment.Center
+        ) {
+            Box(
+                modifier = Modifier
+                    .align(Alignment.CenterStart)
+                    .size(44.dp)
+                    .clip(CircleShape)
+                    .clickable(onClick = onMenuClick),
+                contentAlignment = Alignment.Center
+            ) {
+                Icon(
+                    imageVector = BiteCoachIcons.Menu,
+                    contentDescription = stringResource(Res.string.cd_open_drawer_menu),
+                    tint = BiteCoachColors.TextPrimary,
+                    modifier = Modifier.size(24.dp)
+                )
+            }
+            Text(
+                text = title,
+                color = BiteCoachColors.TextPrimary,
+                fontSize = 18.sp,
+                fontWeight = FontWeight.Bold
+            )
+        }
+    }
+}
 
 @Composable
 public fun BcCard(
@@ -178,7 +226,7 @@ public fun KcalBadge(
             .padding(horizontal = 10.dp, vertical = 4.dp)
     ) {
         Text(
-            text = "$caloriesText kcal",
+            text = stringResource(Res.string.unit_kcal_format, caloriesText),
             color = BiteCoachColors.PrimaryEmeraldDark,
             fontSize = 12.sp,
             fontWeight = FontWeight.SemiBold
@@ -331,5 +379,16 @@ private fun ChatBubbleUserPreview() {
 private fun ChatBubbleCoachPreview() {
     BiteCoachTheme {
         ChatBubble(text = "Great choice! That's around 320 kcal with good fiber.", isUser = false)
+    }
+}
+
+@Preview
+@Composable
+private fun BiteCoachTopBarPreview() {
+    BiteCoachTheme {
+        BiteCoachTopBar(
+            title = "Dashboard",
+            onMenuClick = {}
+        )
     }
 }

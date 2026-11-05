@@ -29,16 +29,34 @@ import androidx.compose.ui.unit.sp
 import com.ofekpintok.bitecoach.core.designsystem.BcCard
 import com.ofekpintok.bitecoach.core.designsystem.BiteCoachColors
 import com.ofekpintok.bitecoach.core.designsystem.BiteCoachTheme
+import com.ofekpintok.bitecoach.core.designsystem.BiteCoachTopBar
+import com.ofekpintok.bitecoach.core.designsystem.resources.Res
+import com.ofekpintok.bitecoach.core.designsystem.resources.app_title
+import com.ofekpintok.bitecoach.core.designsystem.resources.daily_log_readonly_title
+import com.ofekpintok.bitecoach.core.designsystem.resources.nav_tab_log
+import com.ofekpintok.bitecoach.core.designsystem.resources.nav_tab_profile
+import com.ofekpintok.bitecoach.core.designsystem.resources.profile_and_goals_title
 import com.ofekpintok.bitecoach.core.navigation.AppNavigator
 import com.ofekpintok.bitecoach.core.navigation.LogKey
 import com.ofekpintok.bitecoach.core.navigation.ProfileKey
+import com.ofekpintok.bitecoach.feature.profile.ui.ProfileRoute
+import org.jetbrains.compose.resources.stringResource
 
 @Composable
 @Preview
 public fun App(
-    navigator: AppNavigator = remember { AppNavigator() }
+    navigator: AppNavigator = remember { AppNavigator() },
+    onOpenDrawer: () -> Unit = {}
 ) {
     val currentKey by navigator.currentKey.collectAsState()
+    val topBarTitle = when (val key = currentKey) {
+        is LogKey -> if (key.isReadOnly) {
+            stringResource(Res.string.daily_log_readonly_title, key.dateIso.orEmpty())
+        } else {
+            stringResource(Res.string.app_title)
+        }
+        is ProfileKey -> stringResource(Res.string.profile_and_goals_title)
+    }
 
     BiteCoachTheme {
         Scaffold(
@@ -47,6 +65,12 @@ public fun App(
                 .background(BiteCoachColors.BackgroundSlate)
                 .statusBarsPadding(),
             containerColor = BiteCoachColors.BackgroundSlate,
+            topBar = {
+                BiteCoachTopBar(
+                    title = topBarTitle,
+                    onMenuClick = onOpenDrawer
+                )
+            },
             bottomBar = {
                 BiteCoachBottomBar(
                     isLogSelected = currentKey is LogKey,
@@ -60,41 +84,33 @@ public fun App(
                 modifier = Modifier
                     .fillMaxSize()
                     .padding(innerPadding)
-                    .padding(16.dp),
-                contentAlignment = Alignment.Center
             ) {
                 when (val key = currentKey) {
                     is LogKey -> {
-                        BcCard(modifier = Modifier.fillMaxWidth()) {
-                            Text(
-                                text = if (key.isReadOnly) "Daily Feed (${key.dateIso} • Read Only)" else "Daily Feed (Today)",
-                                color = BiteCoachColors.TextPrimary,
-                                fontSize = 18.sp,
-                                fontWeight = FontWeight.Bold
-                            )
-                            Text(
-                                text = "Epic 0 Shell Ready — Feed UI lands in Epic 2.",
-                                color = BiteCoachColors.TextSecondary,
-                                fontSize = 14.sp,
-                                modifier = Modifier.padding(top = 6.dp)
-                            )
+                        Box(
+                            modifier = Modifier
+                                .fillMaxSize()
+                                .padding(16.dp),
+                            contentAlignment = Alignment.Center
+                        ) {
+                            BcCard(modifier = Modifier.fillMaxWidth()) {
+                                Text(
+                                    text = if (key.isReadOnly) "Daily Feed (${key.dateIso} • Read Only)" else "Daily Feed (Today)",
+                                    color = BiteCoachColors.TextPrimary,
+                                    fontSize = 18.sp,
+                                    fontWeight = FontWeight.Bold
+                                )
+                                Text(
+                                    text = "Epic 1 Profile Ready — Feed UI lands in Epic 2.",
+                                    color = BiteCoachColors.TextSecondary,
+                                    fontSize = 14.sp,
+                                    modifier = Modifier.padding(top = 6.dp)
+                                )
+                            }
                         }
                     }
                     is ProfileKey -> {
-                        BcCard(modifier = Modifier.fillMaxWidth()) {
-                            Text(
-                                text = "Profile",
-                                color = BiteCoachColors.TextPrimary,
-                                fontSize = 18.sp,
-                                fontWeight = FontWeight.Bold
-                            )
-                            Text(
-                                text = "Epic 0 Shell Ready — Profile lands in Epic 1.",
-                                color = BiteCoachColors.TextSecondary,
-                                fontSize = 14.sp,
-                                modifier = Modifier.padding(top = 6.dp)
-                            )
-                        }
+                        ProfileRoute()
                     }
                 }
             }
@@ -122,12 +138,12 @@ private fun BiteCoachBottomBar(
             verticalAlignment = Alignment.CenterVertically
         ) {
             BottomBarTab(
-                label = "Log",
+                label = stringResource(Res.string.nav_tab_log),
                 selected = isLogSelected,
                 onClick = onSelectLog
             )
             BottomBarTab(
-                label = "Profile",
+                label = stringResource(Res.string.nav_tab_profile),
                 selected = isProfileSelected,
                 onClick = onSelectProfile
             )

@@ -2,7 +2,7 @@ package com.ofekpintok.bitecoach.core.navigation
 
 import kotlinx.serialization.Serializable
 
-public interface NavKey
+public sealed interface NavKey
 
 @Serializable
 public data class LogKey(

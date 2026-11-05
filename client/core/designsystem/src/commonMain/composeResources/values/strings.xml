@@ -1,0 +1,69 @@
+<?xml version="1.0" encoding="utf-8"?>
+<resources>
+    <!-- Navigation & Top Bar -->
+    <string name="app_title">BiteCoach AI</string>
+    <string name="daily_log_readonly_title">Daily Log (%1$s)</string>
+    <string name="profile_and_goals_title">Profile &amp; Goals</string>
+    <string name="cd_open_drawer_menu">Open drawer menu</string>
+    <string name="nav_tab_log">Log</string>
+    <string name="nav_tab_profile">Profile</string>
+
+    <!-- Common Units -->
+    <string name="unit_kcal">kcal</string>
+    <string name="unit_kcal_format">%1$s kcal</string>
+    <string name="unit_years_short">yrs</string>
+    <string name="unit_cm_short">cm</string>
+    <string name="unit_kg_short">kg</string>
+
+    <!-- Profile & Goals Screen -->
+    <string name="profile_smart_targets_title">Need smart targets?</string>
+    <string name="profile_smart_targets_subtitle">Let us calculate your baseline based on your metrics and goals.</string>
+    <string name="profile_calculate_for_me">Calculate for Me</string>
+    <string name="profile_daily_budget_label">DAILY BUDGET</string>
+    <string name="profile_macro_split_label">Macro Split</string>
+    <string name="profile_macro_split_total">%1$d%% Total</string>
+    <string name="profile_macro_protein">Protein</string>
+    <string name="profile_macro_carbohydrates">Carbohydrates</string>
+    <string name="profile_macro_fats">Fats</string>
+    <string name="profile_macro_pct_format">%1$d%%</string>
+    <string name="profile_macro_grams_bullet_format">  •  %1$dg</string>
+    <string name="profile_daily_hydration_title">Daily Hydration</string>
+    <string name="profile_daily_hydration_glasses">%1$d glasses equivalent</string>
+    <string name="cd_decrease_water_goal">Decrease water goal</string>
+    <string name="cd_increase_water_goal">Increase water goal</string>
+    <string name="profile_save_changes">Save Changes</string>
+    <string name="profile_saving">Saving...</string>
+    <string name="profile_save_footer_hint">Adjust any value to unlock update state. Synced with local health cache.</string>
+    <string name="profile_error_title">Couldn\'t load Profile &amp; Goals</string>
+    <string name="profile_error_subtitle">Check your connection and try again.</string>
+    <string name="action_retry">Retry</string>
+
+    <!-- Body Metrics & Baseline Wizard -->
+    <string name="wizard_title">Body Metrics &amp; Baseline</string>
+    <string name="cd_close_modal">Close modal</string>
+    <string name="wizard_sex_label">SEX ASSIGNED AT BIRTH</string>
+    <string name="wizard_sex_female">Female</string>
+    <string name="wizard_sex_male">Male</string>
+    <string name="wizard_sex_other">Other</string>
+    <string name="wizard_metric_age">Age</string>
+    <string name="wizard_metric_height">Height</string>
+    <string name="wizard_metric_weight">Weight</string>
+    <string name="cd_decrease_metric">Decrease %1$s</string>
+    <string name="cd_increase_metric">Increase %1$s</string>
+    <string name="wizard_activity_level_label">ACTIVITY LEVEL</string>
+    <string name="wizard_activity_sedentary_title">Sedentary</string>
+    <string name="wizard_activity_sedentary_subtitle">Little or no exercise</string>
+    <string name="wizard_activity_lightly_active_title">Lightly Active</string>
+    <string name="wizard_activity_lightly_active_subtitle">1–3 days/week moderate movement</string>
+    <string name="wizard_activity_moderately_active_title">Moderately Active</string>
+    <string name="wizard_activity_moderately_active_subtitle">3–5 days/week moderate exercise</string>
+    <string name="wizard_activity_very_active_title">Very Active</string>
+    <string name="wizard_activity_very_active_subtitle">6–7 days/week hard exercise</string>
+    <string name="wizard_activity_extra_active_title">Extra Active</string>
+    <string name="wizard_activity_extra_active_subtitle">Intense daily training or physical job</string>
+    <string name="wizard_target_objective_label">TARGET OBJECTIVE</string>
+    <string name="wizard_objective_lose">Lose</string>
+    <string name="wizard_objective_maintain">Maintain</string>
+    <string name="wizard_objective_gain">Gain</string>
+    <string name="wizard_apply_baseline">Apply Baseline</string>
+</resources>

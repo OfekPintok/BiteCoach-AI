@@ -7,6 +7,11 @@ plugins {
     alias(libs.plugins.composeCompiler)
 }
 
+compose.resources {
+    publicResClass = true
+    packageOfResClass = "com.ofekpintok.bitecoach.core.designsystem.resources"
+}
+
 kotlin {
     explicitApi()
     iosArm64()
@@ -17,6 +22,9 @@ kotlin {
         minSdk = libs.versions.android.minSdk.get().toInt()
         compilerOptions {
             jvmTarget = JvmTarget.JVM_11
+        }
+        androidResources {
+            enable = true
         }
     }
     sourceSets {
@@ -29,6 +37,7 @@ kotlin {
             api(libs.compose.foundation)
             api(libs.compose.material3)
             api(libs.compose.ui)
+            api(libs.compose.components.resources)
             implementation(libs.compose.uiToolingPreview)
         }
     }

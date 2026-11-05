@@ -52,6 +52,10 @@ kotlin {
             api(project(":core:designsystem"))
             api(project(":core:ui"))
             api(project(":core:navigation"))
+            api(project(":feature:profile:api"))
+            implementation(project(":feature:profile:data"))
+            implementation(project(":feature:profile:presentation"))
+            implementation(project(":feature:profile:ui"))
 
             implementation(libs.compose.runtime)
             implementation(libs.compose.foundation)
