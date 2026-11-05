@@ -28,6 +28,7 @@ import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.graphics.StrokeCap
 import androidx.compose.ui.graphics.drawscope.Stroke
 import androidx.compose.ui.text.font.FontWeight
+import androidx.compose.ui.tooling.preview.Preview
 import androidx.compose.ui.unit.Dp
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
@@ -252,5 +253,83 @@ public fun ChatBubble(
             color = textColor,
             fontSize = 14.sp
         )
+    }
+}
+
+@Preview
+@Composable
+private fun BcCardPreview() {
+    BiteCoachTheme {
+        BcCard {
+            Text("Sample Card Content", color = BiteCoachColors.TextPrimary)
+        }
+    }
+}
+
+@Preview
+@Composable
+private fun LinearMeterPreview() {
+    BiteCoachTheme {
+        LinearMeter(progress = 0.65f, color = BiteCoachColors.PrimaryEmerald)
+    }
+}
+
+@Preview
+@Composable
+private fun SegmentedHydrationBarPreview() {
+    BiteCoachTheme {
+        SegmentedHydrationBar(totalSegments = 8, consumedGlasses = 4.5)
+    }
+}
+
+@Preview
+@Composable
+private fun CalorieRingPreview() {
+    BiteCoachTheme {
+        CalorieRing(
+            progress = 0.75f,
+            centerTitle = "1,850",
+            centerSubtitle = "kcal remaining"
+        )
+    }
+}
+
+@Preview
+@Composable
+private fun KcalBadgePreview() {
+    BiteCoachTheme {
+        KcalBadge(caloriesText = "450")
+    }
+}
+
+@Preview
+@Composable
+private fun SuggestionChipPreview() {
+    BiteCoachTheme {
+        SuggestionChip(label = "Log Breakfast", onClick = {})
+    }
+}
+
+@Preview
+@Composable
+private fun EmojiAvatarPreview() {
+    BiteCoachTheme {
+        EmojiAvatar(emoji = "🥗")
+    }
+}
+
+@Preview
+@Composable
+private fun ChatBubbleUserPreview() {
+    BiteCoachTheme {
+        ChatBubble(text = "I ate a bowl of oats with blueberries.", isUser = true)
+    }
+}
+
+@Preview
+@Composable
+private fun ChatBubbleCoachPreview() {
+    BiteCoachTheme {
+        ChatBubble(text = "Great choice! That's around 320 kcal with good fiber.", isUser = false)
     }
 }

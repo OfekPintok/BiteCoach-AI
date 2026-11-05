@@ -159,3 +159,40 @@ private fun BottomBarTab(
         )
     }
 }
+
+@Preview
+@Composable
+private fun BiteCoachBottomBarPreview() {
+    BiteCoachTheme {
+        BiteCoachBottomBar(
+            isLogSelected = true,
+            isProfileSelected = false,
+            onSelectLog = {},
+            onSelectProfile = {}
+        )
+    }
+}
+
+@Preview
+@Composable
+private fun BottomBarTabSelectedPreview() {
+    BiteCoachTheme {
+        BottomBarTab(
+            label = "Log",
+            selected = true,
+            onClick = {}
+        )
+    }
+}
+
+@Preview
+@Composable
+private fun BottomBarTabUnselectedPreview() {
+    BiteCoachTheme {
+        BottomBarTab(
+            label = "Profile",
+            selected = false,
+            onClick = {}
+        )
+    }
+}

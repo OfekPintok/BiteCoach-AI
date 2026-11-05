@@ -1,9 +1,11 @@
 package com.ofekpintok.bitecoach.core.designsystem
 
 import androidx.compose.material3.MaterialTheme
+import androidx.compose.material3.Text
 import androidx.compose.material3.lightColorScheme
 import androidx.compose.runtime.Composable
 import androidx.compose.ui.graphics.Color
+import androidx.compose.ui.tooling.preview.Preview
 
 public object BiteCoachColors {
     public val PrimaryEmerald: Color = Color(0xFF10B981)
@@ -55,4 +57,12 @@ public fun BiteCoachTheme(
         colorScheme = BiteCoachLightScheme,
         content = content
     )
+}
+
+@Preview
+@Composable
+private fun BiteCoachThemePreview() {
+    BiteCoachTheme {
+        Text(text = "BiteCoach Theme Sample", color = BiteCoachColors.TextPrimary)
+    }
 }
