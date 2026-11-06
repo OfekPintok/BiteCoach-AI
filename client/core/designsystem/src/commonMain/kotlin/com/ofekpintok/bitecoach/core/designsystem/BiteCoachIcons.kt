@@ -396,4 +396,376 @@ public object BiteCoachIcons {
             }
         }.build()
     }
+
+    /**
+     * Material Symbol `arrow_forward` (24x24 viewport)
+     */
+    public val ArrowForward: ImageVector by lazy {
+        ImageVector.Builder(
+            name = "ArrowForward",
+            defaultWidth = 24.dp,
+            defaultHeight = 24.dp,
+            viewportWidth = 24f,
+            viewportHeight = 24f
+        ).apply {
+            path(fill = SolidColor(Color.Black)) {
+                moveTo(12f, 4f)
+                lineToRelative(-1.41f, 1.41f)
+                lineTo(16.17f, 11f)
+                horizontalLineTo(4f)
+                verticalLineToRelative(2f)
+                horizontalLineToRelative(12.17f)
+                lineToRelative(-5.58f, 5.59f)
+                lineTo(12f, 20f)
+                lineToRelative(8f, -8f)
+                lineToRelative(-8f, -8f)
+                close()
+            }
+        }.build()
+    }
+
+    /**
+     * Material Symbol `notifications_active` (24x24 viewport)
+     */
+    public val NotificationsActive: ImageVector by lazy {
+        ImageVector.Builder(
+            name = "NotificationsActive",
+            defaultWidth = 24.dp,
+            defaultHeight = 24.dp,
+            viewportWidth = 24f,
+            viewportHeight = 24f
+        ).apply {
+            path(fill = SolidColor(Color.Black)) {
+                moveTo(7.58f, 4.08f)
+                lineTo(6.15f, 2.65f)
+                curveTo(3.75f, 4.48f, 2.17f, 7.3f, 2.03f, 10.5f)
+                horizontalLineToRelative(2f)
+                curveToRelative(0.15f, -2.65f, 1.51f, -4.97f, 3.55f, -6.42f)
+                close()
+                moveTo(19.97f, 10.5f)
+                horizontalLineToRelative(2f)
+                curveToRelative(-0.15f, -3.2f, -1.73f, -6.02f, -4.12f, -7.85f)
+                lineToRelative(-1.42f, 1.43f)
+                curveToRelative(2.02f, 1.45f, 3.39f, 3.77f, 3.54f, 6.42f)
+                close()
+                moveTo(18f, 11f)
+                curveToRelative(0f, -3.07f, -1.64f, -5.64f, -4.5f, -6.32f)
+                verticalLineTo(4f)
+                curveToRelative(0f, -0.83f, -0.67f, -1.5f, -1.5f, -1.5f)
+                reflectiveCurveToRelative(-1.5f, 0.67f, -1.5f, 1.5f)
+                verticalLineToRelative(0.68f)
+                curveTo(7.63f, 5.36f, 6f, 7.92f, 6f, 11f)
+                verticalLineToRelative(5f)
+                lineToRelative(-2f, 2f)
+                verticalLineToRelative(1f)
+                horizontalLineToRelative(16f)
+                verticalLineToRelative(-1f)
+                lineToRelative(-2f, -2f)
+                verticalLineToRelative(-5f)
+                close()
+                moveTo(12f, 22f)
+                curveToRelative(1.1f, 0f, 2f, -0.9f, 2f, -2f)
+                horizontalLineToRelative(-4f)
+                curveToRelative(0f, 1.1f, 0.89f, 2f, 2f, 2f)
+                close()
+            }
+        }.build()
+    }
+
+    /**
+     * Material Symbol `mail` (24x24 viewport)
+     */
+    public val Mail: ImageVector by lazy {
+        ImageVector.Builder(
+            name = "Mail",
+            defaultWidth = 24.dp,
+            defaultHeight = 24.dp,
+            viewportWidth = 24f,
+            viewportHeight = 24f
+        ).apply {
+            path(fill = SolidColor(Color.Black)) {
+                moveTo(20f, 4f)
+                horizontalLineTo(4f)
+                curveToRelative(-1.1f, 0f, -1.99f, 0.9f, -1.99f, 2f)
+                lineTo(2f, 18f)
+                curveToRelative(0f, 1.1f, 0.9f, 2f, 2f, 2f)
+                horizontalLineToRelative(16f)
+                curveToRelative(1.1f, 0f, 2f, -0.9f, 2f, -2f)
+                verticalLineTo(6f)
+                curveToRelative(0f, -1.1f, -0.9f, -2f, -2f, -2f)
+                close()
+                moveTo(20f, 8f)
+                lineToRelative(-8f, 5f)
+                lineToRelative(-8f, -5f)
+                verticalLineTo(6f)
+                lineToRelative(8f, 5f)
+                lineToRelative(8f, -5f)
+                verticalLineToRelative(2f)
+                close()
+            }
+        }.build()
+    }
+
+    /**
+     * Material Symbol `lock` (24x24 viewport)
+     */
+    public val Lock: ImageVector by lazy {
+        ImageVector.Builder(
+            name = "Lock",
+            defaultWidth = 24.dp,
+            defaultHeight = 24.dp,
+            viewportWidth = 24f,
+            viewportHeight = 24f
+        ).apply {
+            path(fill = SolidColor(Color.Black)) {
+                moveTo(18f, 8f)
+                horizontalLineToRelative(-1f)
+                verticalLineTo(6f)
+                curveToRelative(0f, -2.76f, -2.24f, -5f, -5f, -5f)
+                reflectiveCurveTo(7f, 3.24f, 7f, 6f)
+                verticalLineToRelative(2f)
+                horizontalLineTo(6f)
+                curveToRelative(-1.1f, 0f, -2f, 0.9f, -2f, 2f)
+                verticalLineToRelative(10f)
+                curveToRelative(0f, 1.1f, 0.9f, 2f, 2f, 2f)
+                horizontalLineToRelative(12f)
+                curveToRelative(1.1f, 0f, 2f, -0.9f, 2f, -2f)
+                verticalLineTo(10f)
+                curveToRelative(0f, -1.1f, -0.9f, -2f, -2f, -2f)
+                close()
+                moveTo(12f, 17f)
+                curveToRelative(-1.1f, 0f, -2f, -0.9f, -2f, -2f)
+                reflectiveCurveToRelative(0.9f, -2f, 2f, -2f)
+                reflectiveCurveToRelative(2f, 0.9f, 2f, 2f)
+                reflectiveCurveToRelative(-0.9f, 2f, -2f, 2f)
+                close()
+                moveTo(15.1f, 8f)
+                horizontalLineTo(8.9f)
+                verticalLineTo(6f)
+                curveToRelative(0f, -1.71f, 1.39f, -3.1f, 3.1f, -3.1f)
+                curveToRelative(1.71f, 0f, 3.1f, 1.39f, 3.1f, 3.1f)
+                verticalLineToRelative(2f)
+                close()
+            }
+        }.build()
+    }
+
+    /**
+     * Material Symbol `visibility` (24x24 viewport)
+     */
+    public val Visibility: ImageVector by lazy {
+        ImageVector.Builder(
+            name = "Visibility",
+            defaultWidth = 24.dp,
+            defaultHeight = 24.dp,
+            viewportWidth = 24f,
+            viewportHeight = 24f
+        ).apply {
+            path(fill = SolidColor(Color.Black)) {
+                moveTo(12f, 4.5f)
+                curveTo(7f, 4.5f, 2.73f, 7.61f, 1f, 12f)
+                curveToRelative(1.73f, 4.39f, 6f, 7.5f, 11f, 7.5f)
+                reflectiveCurveToRelative(9.27f, -3.11f, 11f, -7.5f)
+                curveToRelative(-1.73f, -4.39f, -6f, -7.5f, -11f, -7.5f)
+                close()
+                moveTo(12f, 17f)
+                curveToRelative(-2.76f, 0f, -5f, -2.24f, -5f, -5f)
+                reflectiveCurveToRelative(2.24f, -5f, 5f, -5f)
+                reflectiveCurveToRelative(5f, 2.24f, 5f, 5f)
+                reflectiveCurveToRelative(-2.24f, 5f, -5f, 5f)
+                close()
+                moveTo(12f, 9f)
+                curveToRelative(-1.66f, 0f, -3f, 1.34f, -3f, 3f)
+                reflectiveCurveToRelative(1.34f, 3f, 3f, 3f)
+                reflectiveCurveToRelative(3f, -1.34f, 3f, -3f)
+                reflectiveCurveToRelative(-1.34f, -3f, -3f, -3f)
+                close()
+            }
+        }.build()
+    }
+
+    /**
+     * Material Symbol `visibility_off` (24x24 viewport)
+     */
+    public val VisibilityOff: ImageVector by lazy {
+        ImageVector.Builder(
+            name = "VisibilityOff",
+            defaultWidth = 24.dp,
+            defaultHeight = 24.dp,
+            viewportWidth = 24f,
+            viewportHeight = 24f
+        ).apply {
+            path(fill = SolidColor(Color.Black)) {
+                moveTo(12f, 7f)
+                curveToRelative(2.76f, 0f, 5f, 2.24f, 5f, 5f)
+                curveToRelative(0f, 0.65f, -0.13f, 1.26f, -0.36f, 1.83f)
+                lineToRelative(2.92f, 2.92f)
+                curveToRelative(1.51f, -1.26f, 2.7f, -2.89f, 3.43f, -4.75f)
+                curveToRelative(-1.73f, -4.39f, -6f, -7.5f, -11f, -7.5f)
+                curveToRelative(-1.4f, 0f, -2.74f, 0.25f, -3.98f, 0.7f)
+                lineToRelative(2.16f, 2.16f)
+                curveTo(10.74f, 7.13f, 11.35f, 7f, 12f, 7f)
+                close()
+                moveTo(2f, 4.27f)
+                lineToRelative(2.28f, 2.28f)
+                lineToRelative(0.46f, 0.46f)
+                curveTo(3.08f, 8.3f, 1.78f, 10.02f, 1f, 12f)
+                curveToRelative(1.73f, 4.39f, 6f, 7.5f, 11f, 7.5f)
+                curveToRelative(1.55f, 0f, 3.03f, -0.3f, 4.38f, -0.84f)
+                lineToRelative(0.42f, 0.42f)
+                lineTo(19.73f, 22f)
+                lineTo(21f, 20.73f)
+                lineTo(3.27f, 3f)
+                lineTo(2f, 4.27f)
+                close()
+                moveTo(7.53f, 9.8f)
+                lineToRelative(1.55f, 1.55f)
+                curveToRelative(-0.05f, 0.21f, -0.08f, 0.43f, -0.08f, 0.65f)
+                curveToRelative(0f, 1.66f, 1.34f, 3f, 3f, 3f)
+                curveToRelative(0.22f, 0f, 0.44f, -0.03f, 0.65f, -0.08f)
+                lineToRelative(1.55f, 1.55f)
+                curveToRelative(-0.67f, 0.33f, -1.41f, 0.53f, -2.2f, 0.53f)
+                curveToRelative(-2.76f, 0f, -5f, -2.24f, -5f, -5f)
+                curveToRelative(0f, -0.79f, 0.2f, -1.53f, 0.53f, -2.2f)
+                close()
+                moveTo(11.84f, 9.02f)
+                lineToRelative(3.15f, 3.15f)
+                lineToRelative(0.02f, -0.16f)
+                curveToRelative(0f, -1.66f, -1.34f, -3f, -3f, -3f)
+                lineToRelative(-0.17f, 0.01f)
+                close()
+            }
+        }.build()
+    }
+
+    /**
+     * Material Symbol `info` (24x24 viewport)
+     */
+    public val Info: ImageVector by lazy {
+        ImageVector.Builder(
+            name = "Info",
+            defaultWidth = 24.dp,
+            defaultHeight = 24.dp,
+            viewportWidth = 24f,
+            viewportHeight = 24f
+        ).apply {
+            path(fill = SolidColor(Color.Black)) {
+                moveTo(12f, 2f)
+                curveTo(6.48f, 2f, 2f, 6.48f, 2f, 12f)
+                reflectiveCurveToRelative(4.48f, 10f, 10f, 10f)
+                reflectiveCurveToRelative(10f, -4.48f, 10f, -10f)
+                reflectiveCurveTo(17.52f, 2f, 12f, 2f)
+                close()
+                moveTo(13f, 17f)
+                horizontalLineToRelative(-2f)
+                verticalLineToRelative(-6f)
+                horizontalLineToRelative(2f)
+                verticalLineToRelative(6f)
+                close()
+                moveTo(13f, 9f)
+                horizontalLineToRelative(-2f)
+                verticalLineTo(7f)
+                horizontalLineToRelative(2f)
+                verticalLineToRelative(2f)
+                close()
+            }
+        }.build()
+    }
+
+    /**
+     * Material Symbol `bar_chart` (24x24 viewport)
+     */
+    public val BarChart: ImageVector by lazy {
+        ImageVector.Builder(
+            name = "BarChart",
+            defaultWidth = 24.dp,
+            defaultHeight = 24.dp,
+            viewportWidth = 24f,
+            viewportHeight = 24f
+        ).apply {
+            path(fill = SolidColor(Color.Black)) {
+                moveTo(4f, 9f)
+                horizontalLineToRelative(4f)
+                verticalLineToRelative(11f)
+                horizontalLineTo(4f)
+                verticalLineTo(9f)
+                close()
+                moveTo(16f, 13f)
+                horizontalLineToRelative(4f)
+                verticalLineToRelative(7f)
+                horizontalLineToRelative(-4f)
+                verticalLineToRelative(-7f)
+                close()
+                moveTo(10f, 4f)
+                horizontalLineToRelative(4f)
+                verticalLineToRelative(16f)
+                horizontalLineToRelative(-4f)
+                verticalLineTo(4f)
+                close()
+            }
+        }.build()
+    }
+
+    /**
+     * Official 4-color Google "G" Logo vector from Stitch `auth.html` (24x24 viewport)
+     */
+    public val GoogleLogo: ImageVector by lazy {
+        ImageVector.Builder(
+            name = "GoogleLogo",
+            defaultWidth = 24.dp,
+            defaultHeight = 24.dp,
+            viewportWidth = 24f,
+            viewportHeight = 24f
+        ).apply {
+            // Blue (#4285F4)
+            path(fill = SolidColor(Color(0xFF4285F4))) {
+                moveTo(23.745f, 12.27f)
+                curveToRelative(0f, -0.7f, -0.06f, -1.4f, -0.19f, -2.07f)
+                horizontalLineTo(12f)
+                verticalLineToRelative(4.51f)
+                horizontalLineToRelative(6.6f)
+                curveToRelative(-0.29f, 1.52f, -1.14f, 2.8f, -2.4f, 3.66f)
+                verticalLineToRelative(3.05f)
+                horizontalLineToRelative(3.88f)
+                curveToRelative(2.27f, -2.09f, 3.66f, -5.17f, 3.66f, -9.15f)
+                close()
+            }
+            // Green (#34A853)
+            path(fill = SolidColor(Color(0xFF34A853))) {
+                moveTo(12f, 24f)
+                curveToRelative(3.24f, 0f, 5.95f, -1.08f, 7.93f, -2.91f)
+                lineToRelative(-3.88f, -3.05f)
+                curveToRelative(-1.08f, 0.72f, -2.45f, 1.16f, -4.05f, 1.16f)
+                curveToRelative(-3.12f, 0f, -5.77f, -2.1f, -6.72f, -4.93f)
+                horizontalLineTo(1.25f)
+                verticalLineToRelative(3.15f)
+                curveTo(3.26f, 21.36f, 7.34f, 24f, 12f, 24f)
+                close()
+            }
+            // Yellow (#FBBC05)
+            path(fill = SolidColor(Color(0xFFFBBC05))) {
+                moveTo(5.28f, 14.27f)
+                curveToRelative(-0.25f, -0.72f, -0.38f, -1.49f, -0.38f, -2.27f)
+                reflectiveCurveToRelative(0.13f, -1.55f, 0.38f, -2.27f)
+                verticalLineTo(6.58f)
+                horizontalLineTo(1.25f)
+                curveTo(0.45f, 8.17f, 0f, 9.98f, 0f, 12f)
+                reflectiveCurveToRelative(0.45f, 3.83f, 1.25f, 5.42f)
+                lineToRelative(4.03f, -3.15f)
+                close()
+            }
+            // Red (#EA4335)
+            path(fill = SolidColor(Color(0xFFEA4335))) {
+                moveTo(12f, 4.75f)
+                curveToRelative(1.77f, 0f, 3.35f, 0.61f, 4.6f, 1.8f)
+                lineToRelative(3.42f, -3.42f)
+                curveTo(17.95f, 1.19f, 15.24f, 0f, 12f, 0f)
+                curveTo(7.34f, 0f, 3.26f, 2.64f, 1.25f, 6.58f)
+                lineToRelative(4.03f, 3.15f)
+                curveToRelative(0.95f, -2.83f, 3.6f, -4.98f, 6.72f, -4.98f)
+                close()
+            }
+        }.build()
+    }
 }
+

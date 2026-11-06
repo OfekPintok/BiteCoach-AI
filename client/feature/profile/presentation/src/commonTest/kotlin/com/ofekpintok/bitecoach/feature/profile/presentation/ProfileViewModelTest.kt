@@ -3,6 +3,7 @@ package com.ofekpintok.bitecoach.feature.profile.presentation
 import app.cash.turbine.test
 import com.ofekpintok.bitecoach.core.common.AppException
 import com.ofekpintok.bitecoach.core.model.DailyGoals
+import com.ofekpintok.bitecoach.core.navigation.ProfileMode
 import com.ofekpintok.bitecoach.feature.profile.domain.ActivityLevel
 import com.ofekpintok.bitecoach.feature.profile.domain.BiologicalSex
 import com.ofekpintok.bitecoach.feature.profile.domain.BodyMetrics
@@ -61,18 +62,23 @@ class ProfileViewModelTest {
             val base = state.value ?: SAMPLE_PROFILE
             val updated = base.copy(
                 dailyGoals = dailyGoals,
-                bodyMetrics = bodyMetrics ?: base.bodyMetrics
+                bodyMetrics = bodyMetrics ?: base.bodyMetrics,
+                goalsConfigured = true,
             )
             state.value = updated
             return Result.success(updated)
         }
     }
 
-    private fun createViewModel(repo: FakeProfileRepository): ProfileViewModel =
+    private fun createViewModel(
+        repo: FakeProfileRepository,
+        mode: ProfileMode = ProfileMode.TAB,
+    ): ProfileViewModel =
         ProfileViewModel(
             observeProfileUseCase = ObserveProfileUseCase(repo),
             refreshProfileUseCase = RefreshProfileUseCase(repo),
-            saveProfileGoalsUseCase = SaveProfileGoalsUseCase(repo)
+            saveProfileGoalsUseCase = SaveProfileGoalsUseCase(repo),
+            mode = mode,
         )
 
     @BeforeTest
@@ -102,6 +108,7 @@ class ProfileViewModelTest {
             assertEquals(25, loaded.splitPercentages.fatPct)
             assertEquals(10, loaded.waterGlassesEquivalent)
             assertFalse(loaded.hasUnsavedChanges)
+            assertFalse(loaded.isSaveEnabled)
             cancelAndIgnoreRemainingEvents()
         }
     }
@@ -265,6 +272,28 @@ class ProfileViewModelTest {
             }
             assertEquals(ProfileEffect.ShowSnackbar("Goals saved"), awaitItem())
             cancelAndIgnoreRemainingEvents()
+        }
+    }
+
+    @Test
+    fun `in ONBOARDING mode isSaveEnabled is true even when hasUnsavedChanges is false and SaveChanges emits NavigateToMain`() = runTest(testDispatcher) {
+        val repo = FakeProfileRepository(initialProfile = SAMPLE_PROFILE.copy(goalsConfigured = false))
+        val viewModel = createViewModel(repo, mode = ProfileMode.ONBOARDING)
+
+        viewModel.effects.test {
+            viewModel.uiState.test {
+                advanceUntilIdle()
+                val loaded = expectMostRecentItem()
+                assertEquals(ProfileMode.ONBOARDING, loaded.mode)
+                assertFalse(loaded.hasUnsavedChanges)
+                assertTrue(loaded.isSaveEnabled)
+
+                viewModel.onAction(ProfileAction.SaveChanges)
+                advanceUntilIdle()
+                cancelAndIgnoreRemainingEvents()
+            }
+            assertEquals(ProfileEffect.NavigateToMain, awaitItem())
+            expectNoEvents()
         }
     }
 

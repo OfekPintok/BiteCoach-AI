@@ -16,6 +16,7 @@ import androidx.compose.material3.Scaffold
 import androidx.compose.material3.Surface
 import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
+import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.collectAsState
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.remember
@@ -35,20 +36,46 @@ import com.ofekpintok.bitecoach.core.designsystem.resources.app_title
 import com.ofekpintok.bitecoach.core.designsystem.resources.daily_log_readonly_title
 import com.ofekpintok.bitecoach.core.designsystem.resources.nav_tab_log
 import com.ofekpintok.bitecoach.core.designsystem.resources.nav_tab_profile
+import com.ofekpintok.bitecoach.core.designsystem.resources.nav_tab_stats
 import com.ofekpintok.bitecoach.core.designsystem.resources.profile_and_goals_title
+import com.ofekpintok.bitecoach.core.designsystem.resources.stats_title
 import com.ofekpintok.bitecoach.core.navigation.AppNavigator
+import com.ofekpintok.bitecoach.core.navigation.AuthKey
 import com.ofekpintok.bitecoach.core.navigation.LogKey
+import com.ofekpintok.bitecoach.core.navigation.OnboardingKey
 import com.ofekpintok.bitecoach.core.navigation.ProfileKey
+import com.ofekpintok.bitecoach.core.navigation.ProfileMode
+import com.ofekpintok.bitecoach.core.navigation.StatsKey
+import com.ofekpintok.bitecoach.feature.auth.ui.AuthRoute
+import com.ofekpintok.bitecoach.feature.onboarding.ui.OnboardingRoute
 import com.ofekpintok.bitecoach.feature.profile.ui.ProfileRoute
+import com.ofekpintok.bitecoach.navigation.AppStartResolver
 import org.jetbrains.compose.resources.stringResource
+import org.koin.compose.currentKoinScope
 
 @Composable
 @Preview
 public fun App(
     navigator: AppNavigator = remember { AppNavigator() },
-    onOpenDrawer: () -> Unit = {}
+    onOpenDrawer: () -> Unit = {},
+    onRequestNotificationPermission: () -> Unit = {},
 ) {
+    val koinScope = currentKoinScope()
+    val startResolver = remember(koinScope) { koinScope.getOrNull<AppStartResolver>() }
+
+    if (startResolver != null) {
+        val resolvedStart by startResolver.observeStartDestination().collectAsState(initial = null)
+        LaunchedEffect(resolvedStart) {
+            val destination = resolvedStart ?: return@LaunchedEffect
+            navigator.switchTopLevel(destination)
+        }
+    }
+
     val currentKey by navigator.currentKey.collectAsState()
+    val isFullScreenGate = currentKey is OnboardingKey ||
+        currentKey is AuthKey ||
+        (currentKey as? ProfileKey)?.mode == ProfileMode.ONBOARDING
+
     val topBarTitle = when (val key = currentKey) {
         is LogKey -> if (key.isReadOnly) {
             stringResource(Res.string.daily_log_readonly_title, key.dateIso.orEmpty())
@@ -56,61 +83,128 @@ public fun App(
             stringResource(Res.string.app_title)
         }
         is ProfileKey -> stringResource(Res.string.profile_and_goals_title)
+        is StatsKey -> stringResource(Res.string.stats_title)
+        else -> stringResource(Res.string.app_title)
     }
 
     BiteCoachTheme {
-        Scaffold(
-            modifier = Modifier
-                .fillMaxSize()
-                .background(BiteCoachColors.BackgroundSlate)
-                .statusBarsPadding(),
-            containerColor = BiteCoachColors.BackgroundSlate,
-            topBar = {
-                BiteCoachTopBar(
-                    title = topBarTitle,
-                    onMenuClick = onOpenDrawer
-                )
-            },
-            bottomBar = {
-                BiteCoachBottomBar(
-                    isLogSelected = currentKey is LogKey,
-                    isProfileSelected = currentKey is ProfileKey,
-                    onSelectLog = { navigator.switchTopLevel(LogKey()) },
-                    onSelectProfile = { navigator.switchTopLevel(ProfileKey) }
-                )
-            }
-        ) { innerPadding ->
+        if (isFullScreenGate) {
             Box(
                 modifier = Modifier
                     .fillMaxSize()
-                    .padding(innerPadding)
+                    .background(BiteCoachColors.BackgroundSlate)
+                    .statusBarsPadding()
+                    .navigationBarsPadding(),
             ) {
                 when (val key = currentKey) {
-                    is LogKey -> {
-                        Box(
-                            modifier = Modifier
-                                .fillMaxSize()
-                                .padding(16.dp),
-                            contentAlignment = Alignment.Center
-                        ) {
-                            BcCard(modifier = Modifier.fillMaxWidth()) {
-                                Text(
-                                    text = if (key.isReadOnly) "Daily Feed (${key.dateIso} • Read Only)" else "Daily Feed (Today)",
-                                    color = BiteCoachColors.TextPrimary,
-                                    fontSize = 18.sp,
-                                    fontWeight = FontWeight.Bold
-                                )
-                                Text(
-                                    text = "Epic 1 Profile Ready — Feed UI lands in Epic 2.",
-                                    color = BiteCoachColors.TextSecondary,
-                                    fontSize = 14.sp,
-                                    modifier = Modifier.padding(top = 6.dp)
-                                )
-                            }
-                        }
+                    is OnboardingKey -> {
+                        OnboardingRoute(
+                            onNavigateToAuth = { navigator.switchTopLevel(AuthKey()) },
+                            onRequestNotificationPermission = onRequestNotificationPermission,
+                        )
+                    }
+                    is AuthKey -> {
+                        AuthRoute(
+                            onNavigateToOnboardingProfile = {
+                                navigator.switchTopLevel(ProfileKey(ProfileMode.ONBOARDING))
+                            },
+                            onNavigateToMain = {
+                                navigator.switchTopLevel(LogKey())
+                            },
+                        )
                     }
                     is ProfileKey -> {
-                        ProfileRoute()
+                        Column(modifier = Modifier.fillMaxSize()) {
+                            BiteCoachTopBar(
+                                title = stringResource(Res.string.profile_and_goals_title),
+                                onMenuClick = {},
+                            )
+                            ProfileRoute(
+                                mode = key.mode,
+                                onNavigateToMain = {
+                                    navigator.switchTopLevel(LogKey())
+                                },
+                                modifier = Modifier.weight(1f),
+                            )
+                        }
+                    }
+                    else -> Unit
+                }
+            }
+        } else {
+            Scaffold(
+                modifier = Modifier
+                    .fillMaxSize()
+                    .background(BiteCoachColors.BackgroundSlate)
+                    .statusBarsPadding(),
+                containerColor = BiteCoachColors.BackgroundSlate,
+                topBar = {
+                    BiteCoachTopBar(
+                        title = topBarTitle,
+                        onMenuClick = onOpenDrawer
+                    )
+                },
+                bottomBar = {
+                    BiteCoachBottomBar(
+                        isLogSelected = currentKey is LogKey,
+                        isProfileSelected = currentKey is ProfileKey,
+                        isStatsSelected = currentKey is StatsKey,
+                        onSelectLog = { navigator.switchTopLevel(LogKey()) },
+                        onSelectProfile = { navigator.switchTopLevel(ProfileKey(ProfileMode.TAB)) },
+                        onSelectStats = { navigator.switchTopLevel(StatsKey) }
+                    )
+                }
+            ) { innerPadding ->
+                Box(
+                    modifier = Modifier
+                        .fillMaxSize()
+                        .padding(innerPadding)
+                ) {
+                    when (val key = currentKey) {
+                        is LogKey -> {
+                            Box(
+                                modifier = Modifier
+                                    .fillMaxSize()
+                                    .padding(16.dp),
+                                contentAlignment = Alignment.Center
+                            ) {
+                                BcCard(modifier = Modifier.fillMaxWidth()) {
+                                    Text(
+                                        text = if (key.isReadOnly) "Daily Feed (${key.dateIso} • Read Only)" else "Daily Feed (Today)",
+                                        color = BiteCoachColors.TextPrimary,
+                                        fontSize = 18.sp,
+                                        fontWeight = FontWeight.Bold
+                                    )
+                                    Text(
+                                        text = "Epic 2 Auth & Onboarding Ready — Feed UI lands in Epic 3.",
+                                        color = BiteCoachColors.TextSecondary,
+                                        fontSize = 14.sp,
+                                        modifier = Modifier.padding(top = 6.dp)
+                                    )
+                                }
+                            }
+                        }
+                        is ProfileKey -> {
+                            ProfileRoute(mode = key.mode)
+                        }
+                        is StatsKey -> {
+                            Box(
+                                modifier = Modifier
+                                    .fillMaxSize()
+                                    .padding(16.dp),
+                                contentAlignment = Alignment.Center
+                            ) {
+                                BcCard(modifier = Modifier.fillMaxWidth()) {
+                                    Text(
+                                        text = stringResource(Res.string.stats_title),
+                                        color = BiteCoachColors.TextPrimary,
+                                        fontSize = 18.sp,
+                                        fontWeight = FontWeight.Bold
+                                    )
+                                }
+                            }
+                        }
+                        else -> Unit
                     }
                 }
             }
@@ -122,8 +216,10 @@ public fun App(
 private fun BiteCoachBottomBar(
     isLogSelected: Boolean,
     isProfileSelected: Boolean,
+    isStatsSelected: Boolean,
     onSelectLog: () -> Unit,
-    onSelectProfile: () -> Unit
+    onSelectProfile: () -> Unit,
+    onSelectStats: () -> Unit,
 ) {
     Surface(
         color = BiteCoachColors.SurfaceWhite,
@@ -133,7 +229,7 @@ private fun BiteCoachBottomBar(
             modifier = Modifier
                 .fillMaxWidth()
                 .navigationBarsPadding()
-                .padding(horizontal = 32.dp, vertical = 10.dp),
+                .padding(horizontal = 24.dp, vertical = 10.dp),
             horizontalArrangement = Arrangement.SpaceEvenly,
             verticalAlignment = Alignment.CenterVertically
         ) {
@@ -146,6 +242,11 @@ private fun BiteCoachBottomBar(
                 label = stringResource(Res.string.nav_tab_profile),
                 selected = isProfileSelected,
                 onClick = onSelectProfile
+            )
+            BottomBarTab(
+                label = stringResource(Res.string.nav_tab_stats),
+                selected = isStatsSelected,
+                onClick = onSelectStats
             )
         }
     }
@@ -183,8 +284,10 @@ private fun BiteCoachBottomBarPreview() {
         BiteCoachBottomBar(
             isLogSelected = true,
             isProfileSelected = false,
+            isStatsSelected = false,
             onSelectLog = {},
-            onSelectProfile = {}
+            onSelectProfile = {},
+            onSelectStats = {}
         )
     }
 }

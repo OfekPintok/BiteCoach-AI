@@ -24,6 +24,10 @@ internal class ProfileLocalDataSource(
         preferencesStore.putString(KEY_CACHED_USER_PROFILE, json.encodeToString(dto))
     }
 
+    suspend fun clearProfile() {
+        preferencesStore.remove(KEY_CACHED_USER_PROFILE)
+    }
+
     private fun decodeSafe(raw: String): UserProfile? =
         runCatching {
             val dto = json.decodeFromString<UserDto>(raw)

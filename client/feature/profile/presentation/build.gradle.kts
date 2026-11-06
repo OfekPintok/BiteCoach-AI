@@ -23,6 +23,7 @@ kotlin {
             api(project(":feature:profile:domain"))
             api(project(":feature:profile:api"))
             api(project(":core:model"))
+            api(project(":core:navigation"))
             api(libs.androidx.lifecycle.viewmodelCompose)
             api(libs.compose.runtime)
             implementation(project(":core:common"))

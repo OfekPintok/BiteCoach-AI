@@ -10,4 +10,5 @@ public interface ProfileRepository {
         dailyGoals: DailyGoals,
         bodyMetrics: BodyMetrics?
     ): Result<UserProfile>
+    public suspend fun clearCache() {}
 }

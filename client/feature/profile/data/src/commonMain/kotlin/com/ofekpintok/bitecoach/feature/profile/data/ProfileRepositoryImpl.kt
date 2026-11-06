@@ -22,8 +22,19 @@ internal class ProfileRepositoryImpl(
     override fun observeDailyGoals(): Flow<DailyGoals?> =
         observeProfile().map { it?.dailyGoals }.distinctUntilChanged()
 
+    override fun observeGoalsConfigured(): Flow<Boolean> =
+        observeProfile().map { it?.goalsConfigured ?: false }.distinctUntilChanged()
+
+    override suspend fun clearProfileCache() {
+        localDataSource.clearProfile()
+    }
+
     override fun observeUserSummary(): Flow<UserSummary?> =
         observeProfile().map { it?.toUserSummary() }.distinctUntilChanged()
+
+    override suspend fun clearCache() {
+        localDataSource.clearProfile()
+    }
 
     override suspend fun refreshProfile(): Result<UserProfile> {
         val dtoResult = remoteDataSource.fetchCurrentUser()

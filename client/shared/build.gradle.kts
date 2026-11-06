@@ -53,9 +53,17 @@ kotlin {
             api(project(":core:ui"))
             api(project(":core:navigation"))
             api(project(":feature:profile:api"))
+            api(project(":feature:onboarding:api"))
+            api(project(":feature:auth:api"))
             implementation(project(":feature:profile:data"))
             implementation(project(":feature:profile:presentation"))
             implementation(project(":feature:profile:ui"))
+            implementation(project(":feature:onboarding:data"))
+            implementation(project(":feature:onboarding:presentation"))
+            implementation(project(":feature:onboarding:ui"))
+            implementation(project(":feature:auth:data"))
+            implementation(project(":feature:auth:presentation"))
+            implementation(project(":feature:auth:ui"))
 
             implementation(libs.compose.runtime)
             implementation(libs.compose.foundation)
@@ -70,6 +78,8 @@ kotlin {
         }
         commonTest.dependencies {
             implementation(libs.kotlin.test)
+            implementation(libs.kotlinx.coroutines.test)
+            implementation(libs.turbine)
         }
         getByName("androidDeviceTest").dependencies {
             implementation(libs.androidx.testRunner)

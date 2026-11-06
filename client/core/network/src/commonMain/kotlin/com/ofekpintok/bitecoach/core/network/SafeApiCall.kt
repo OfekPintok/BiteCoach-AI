@@ -32,6 +32,10 @@ public suspend inline fun <reified T> safeApiCall(
             response.status == HttpStatusCode.Unauthorized -> {
                 Result.failure(AppException.UnauthorizedException())
             }
+            response.status == HttpStatusCode.Conflict -> {
+                val message = runCatching { response.bodyAsText() }.getOrDefault("Conflict ($code)")
+                Result.failure(AppException.ValidationException(message.ifBlank { "Conflict ($code)" }))
+            }
             code in 500..599 -> {
                 val message = runCatching { response.bodyAsText() }.getOrDefault("Server error ($code)")
                 Result.failure(AppException.ServerException(httpCode = code, message = message.ifBlank { "Server error ($code)" }))

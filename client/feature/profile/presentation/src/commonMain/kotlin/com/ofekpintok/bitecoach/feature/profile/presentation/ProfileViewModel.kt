@@ -5,6 +5,7 @@ import androidx.lifecycle.ViewModel
 import androidx.lifecycle.viewModelScope
 import com.ofekpintok.bitecoach.core.model.DailyGoals
 import com.ofekpintok.bitecoach.core.model.HydrationConstants
+import com.ofekpintok.bitecoach.core.navigation.ProfileMode
 import com.ofekpintok.bitecoach.feature.profile.domain.ActivityLevel
 import com.ofekpintok.bitecoach.feature.profile.domain.BiologicalSex
 import com.ofekpintok.bitecoach.feature.profile.domain.BodyMetrics
@@ -33,6 +34,7 @@ public data class BodyMetricsWizardUiState(
 
 @Immutable
 public data class ProfileUiState(
+    val mode: ProfileMode = ProfileMode.TAB,
     val isLoading: Boolean = true,
     val isRefreshing: Boolean = false,
     val isError: Boolean = false,
@@ -42,7 +44,10 @@ public data class ProfileUiState(
     val hasUnsavedChanges: Boolean = false,
     val isSaving: Boolean = false,
     val wizardSheet: BodyMetricsWizardUiState? = null
-)
+) {
+    public val isSaveEnabled: Boolean
+        get() = !isSaving && draftGoals != null && (mode == ProfileMode.ONBOARDING || hasUnsavedChanges)
+}
 
 public sealed interface ProfileAction {
     public data object Refresh : ProfileAction
@@ -66,13 +71,15 @@ public sealed interface ProfileAction {
 
 public sealed interface ProfileEffect {
     public data class ShowSnackbar(val message: String) : ProfileEffect
+    public data object NavigateToMain : ProfileEffect
 }
 
 public class ProfileViewModel(
     observeProfileUseCase: ObserveProfileUseCase,
     private val refreshProfileUseCase: RefreshProfileUseCase,
     private val saveProfileGoalsUseCase: SaveProfileGoalsUseCase,
-    private val calculateBaselineGoalsUseCase: CalculateBaselineGoalsUseCase = CalculateBaselineGoalsUseCase()
+    private val calculateBaselineGoalsUseCase: CalculateBaselineGoalsUseCase = CalculateBaselineGoalsUseCase(),
+    private val mode: ProfileMode = ProfileMode.TAB,
 ) : ViewModel() {
 
     private data class EditorState(
@@ -103,6 +110,7 @@ public class ProfileViewModel(
                 (editor.appliedBodyMetrics != null && editor.appliedBodyMetrics != savedProfile.bodyMetrics))
 
         ProfileUiState(
+            mode = mode,
             isLoading = editor.isRefreshing && savedProfile == null && activeGoals == null,
             isRefreshing = editor.isRefreshing && savedProfile != null,
             isError = !editor.isRefreshing && savedProfile == null && activeGoals == null,
@@ -116,7 +124,7 @@ public class ProfileViewModel(
     }.stateIn(
         scope = viewModelScope,
         started = SharingStarted.WhileSubscribed(5_000),
-        initialValue = ProfileUiState()
+        initialValue = ProfileUiState(mode = mode)
     )
 
     init {
@@ -232,7 +240,11 @@ public class ProfileViewModel(
                             appliedBodyMetrics = null
                         )
                     }
-                    _effects.send(ProfileEffect.ShowSnackbar("Goals saved"))
+                    if (mode == ProfileMode.ONBOARDING) {
+                        _effects.send(ProfileEffect.NavigateToMain)
+                    } else {
+                        _effects.send(ProfileEffect.ShowSnackbar("Goals saved"))
+                    }
                 },
                 onFailure = { error ->
                     editorState.update { it.copy(isSaving = false) }

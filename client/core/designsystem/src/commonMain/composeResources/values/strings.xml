@@ -7,6 +7,8 @@
     <string name="cd_open_drawer_menu">Open drawer menu</string>
     <string name="nav_tab_log">Log</string>
     <string name="nav_tab_profile">Profile</string>
+    <string name="nav_tab_stats">Stats</string>
+    <string name="stats_title">Stats &amp; Streaks</string>
 
     <!-- Common Units -->
     <string name="unit_kcal">kcal</string>
@@ -32,9 +34,11 @@
     <string name="cd_decrease_water_goal">Decrease water goal</string>
     <string name="cd_increase_water_goal">Increase water goal</string>
     <string name="profile_save_changes">Save Changes</string>
+    <string name="profile_continue_cta">Continue</string>
     <string name="profile_saving">Saving...</string>
     <string name="profile_save_footer_hint">Adjust any value to unlock update state. Synced with local health cache.</string>
-    <string name="profile_error_title">Couldn\'t load Profile &amp; Goals</string>
+    <string name="profile_onboarding_footer_hint">Review your baseline daily targets or tap Calculate for Me above.</string>
+    <string name="profile_error_title">Couldn't load Profile &amp; Goals</string>
     <string name="profile_error_subtitle">Check your connection and try again.</string>
     <string name="action_retry">Retry</string>
 
@@ -66,4 +70,67 @@
     <string name="wizard_objective_maintain">Maintain</string>
     <string name="wizard_objective_gain">Gain</string>
     <string name="wizard_apply_baseline">Apply Baseline</string>
+
+    <!-- Onboarding 3-Step Carousel -->
+    <string name="onboarding_brand_name">BiteCoach</string>
+    <string name="onboarding_skip">Skip</string>
+    <string name="onboarding_next">Next</string>
+    <string name="onboarding_enable_smart_nudges">Enable Smart Nudges</string>
+    <string name="onboarding_maybe_later">Maybe Later</string>
+    <string name="onboarding_active_streaks_badge">🔥 Active Streaks</string>
+    <string name="onboarding_step1_badge">Smart Parser</string>
+    <string name="onboarding_step1_time">12:30 PM</string>
+    <string name="onboarding_step1_user_bubble">&quot;I ate 2 eggs and 1 slice of toast&quot;</string>
+    <string name="onboarding_step1_item1_title">2 Large Eggs</string>
+    <string name="onboarding_step1_item1_macros">12g protein • 10g fat</string>
+    <string name="onboarding_step1_item1_kcal">140 kcal</string>
+    <string name="onboarding_step1_item2_title">Whole Wheat Toast</string>
+    <string name="onboarding_step1_item2_macros">1 slice • 15g carbs</string>
+    <string name="onboarding_step1_item2_kcal">85 kcal</string>
+    <string name="onboarding_step1_saved_to_log">Saved to Log</string>
+    <string name="onboarding_step1_total_kcal">Total: 225 kcal</string>
+    <string name="onboarding_step1_title">Log meals in seconds.</string>
+    <string name="onboarding_step1_subtitle">No tedious food database searches. Just type what you ate in plain language and let AI handle the macros.</string>
+    <string name="onboarding_step2_gold_days">9 Days</string>
+    <string name="onboarding_step2_gold_label">Calorie Target</string>
+    <string name="onboarding_step2_silver_days">5 Days</string>
+    <string name="onboarding_step2_silver_label">Hydration</string>
+    <string name="onboarding_step2_bronze_days">14 Days</string>
+    <string name="onboarding_step2_bronze_label">App Logging</string>
+    <string name="onboarding_step2_chart_title">WEEKLY CALORIE ZONE</string>
+    <string name="onboarding_step2_bullseye_badge">±15% Bullseye</string>
+    <string name="onboarding_step2_target_label">1,850 kcal</string>
+    <string name="onboarding_step2_title">Build Bronze, Silver &amp; Gold streaks.</string>
+    <string name="onboarding_step2_subtitle">Track your weekly trends, stay within your ±15% calorie bullseye, and unlock milestone badges.</string>
+    <string name="onboarding_step3_notif1_title">Hydration Check</string>
+    <string name="onboarding_step3_notif1_time">2:30 PM</string>
+    <string name="onboarding_step3_notif1_body">You're 500ml behind your 2.5L water goal today. Grab a glass!</string>
+    <string name="onboarding_step3_notif1_pill">+250ml Logged</string>
+    <string name="onboarding_step3_notif2_title">Proactive Coach</string>
+    <string name="onboarding_step3_notif2_time">1:15 PM</string>
+    <string name="onboarding_step3_notif2_body">Busy day? You haven't logged lunch yet—stay ahead of your protein target.</string>
+    <string name="onboarding_step3_notif2_pill">Quick Log Lunch</string>
+    <string name="onboarding_step3_title">A Proactive Coach in your pocket.</string>
+    <string name="onboarding_step3_subtitle">Enable smart nudges so BiteCoach can alert you about hydration gaps and skipped meals in real time.</string>
+
+    <!-- Authentication Screen -->
+    <string name="auth_welcome_title">Welcome to BiteCoach AI</string>
+    <string name="auth_welcome_subtitle">Your smart, conversational nutrition coach.</string>
+    <string name="auth_tab_sign_up">Sign Up</string>
+    <string name="auth_tab_log_in">Log In</string>
+    <string name="auth_continue_with_google">Continue with Google</string>
+    <string name="auth_or_continue_with_email">OR CONTINUE WITH EMAIL</string>
+    <string name="auth_email_label">Email Address</string>
+    <string name="auth_email_placeholder">you@example.com</string>
+    <string name="auth_password_label">Password</string>
+    <string name="auth_password_placeholder">••••••••</string>
+    <string name="auth_forgot_password">Forgot password?</string>
+    <string name="auth_password_hint">Must be at least 8 characters.</string>
+    <string name="auth_create_account_cta">Create Account</string>
+    <string name="auth_log_in_cta">Log In</string>
+    <string name="auth_legal_footer">By continuing, you agree to our Terms of Service and Privacy Policy.</string>
+    <string name="auth_error_invalid_email">Please enter a valid email address.</string>
+    <string name="auth_error_password_too_short">Password must be at least 8 characters.</string>
+    <string name="auth_error_generic">Authentication failed. Please check your credentials and try again.</string>
+    <string name="cd_toggle_password_visibility">Toggle password visibility</string>
 </resources>

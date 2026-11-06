@@ -103,6 +103,160 @@ public fun BcCard(
     }
 }
 
+/**
+ * BiteCoach "B" Cookie + Emerald Sparkle Brand Logo from Stitch `auth.html`.
+ */
+@Composable
+public fun BiteCoachCookieLogo(
+    modifier: Modifier = Modifier,
+    size: Dp = 80.dp,
+) {
+    val cookieSilhouette = androidx.compose.ui.graphics.Path().apply {
+        // B-cookie silhouette with bite marks on top-right
+        moveTo(392f, 280f)
+        lineTo(554f, 280f)
+        cubicTo(548f, 316f, 566f, 342f, 598f, 344f)
+        cubicTo(594f, 382f, 622f, 412f, 661f, 408f)
+        cubicTo(662f, 438f, 646f, 462f, 625f, 480f)
+        cubicTo(666f, 504f, 684f, 546f, 684f, 592f)
+        cubicTo(684f, 672f, 622f, 724f, 520f, 724f)
+        lineTo(392f, 724f)
+        cubicTo(336f, 724f, 312f, 696f, 312f, 640f)
+        lineTo(312f, 360f)
+        cubicTo(312f, 304f, 336f, 280f, 392f, 280f)
+        close()
+    }
+    val topCutout = androidx.compose.ui.graphics.Path().apply {
+        moveTo(440f, 381f)
+        lineTo(488f, 381f)
+        cubicTo(518f, 381f, 535f, 395f, 535f, 414f)
+        cubicTo(535f, 433f, 518f, 447f, 488f, 447f)
+        lineTo(440f, 447f)
+        close()
+    }
+    val bottomCutout = androidx.compose.ui.graphics.Path().apply {
+        moveTo(440f, 546f)
+        lineTo(502f, 546f)
+        cubicTo(538f, 546f, 559f, 562f, 559f, 582.5f)
+        cubicTo(559f, 603f, 538f, 619f, 502f, 619f)
+        lineTo(440f, 619f)
+        close()
+    }
+    val sparklePath = androidx.compose.ui.graphics.Path().apply {
+        moveTo(651f, 253f)
+        quadraticTo(661f, 293f, 701f, 303f)
+        quadraticTo(661f, 313f, 651f, 353f)
+        quadraticTo(641f, 313f, 601f, 303f)
+        quadraticTo(641f, 293f, 651f, 253f)
+        close()
+    }
+
+    Canvas(modifier = modifier.size(size)) {
+        val scaleX = this.size.width / 520f
+        val scaleY = this.size.height / 550f
+        val scale = minOf(scaleX, scaleY)
+        val offsetX = -260f * scale + (this.size.width - 520f * scale) / 2f
+        val offsetY = -220f * scale + (this.size.height - 550f * scale) / 2f
+
+        val transformMatrix = androidx.compose.ui.graphics.Matrix().apply {
+            translate(offsetX, offsetY)
+            scale(scale, scale)
+        }
+
+        val scaledCookie = androidx.compose.ui.graphics.Path().apply {
+            addPath(cookieSilhouette)
+            transform(transformMatrix)
+        }
+        val scaledTopCutout = androidx.compose.ui.graphics.Path().apply {
+            addPath(topCutout)
+            transform(transformMatrix)
+        }
+        val scaledBottomCutout = androidx.compose.ui.graphics.Path().apply {
+            addPath(bottomCutout)
+            transform(transformMatrix)
+        }
+        val bBodyPath = androidx.compose.ui.graphics.Path().apply {
+            op(scaledCookie, scaledTopCutout, androidx.compose.ui.graphics.PathOperation.Difference)
+            op(this, scaledBottomCutout, androidx.compose.ui.graphics.PathOperation.Difference)
+        }
+        val scaledSparkle = androidx.compose.ui.graphics.Path().apply {
+            addPath(sparklePath)
+            transform(transformMatrix)
+        }
+
+        // Cookie body fill
+        drawPath(path = bBodyPath, color = Color(0xFFF7C578))
+
+        // Chocolate chips inside cookie
+        val chips = listOf(
+            Triple(368f, 344f, 18f),
+            Triple(490f, 322f, 15f),
+            Triple(584f, 434f, 16f),
+            Triple(396f, 446f, 12f),
+            Triple(486f, 492f, 17f),
+            Triple(356f, 520f, 15f),
+            Triple(401f, 581f, 10f),
+            Triple(376f, 652f, 18f),
+            Triple(520f, 662f, 16f),
+            Triple(600f, 646f, 9f),
+            Triple(623f, 570f, 17f),
+        )
+        chips.forEach { (cx, cy, r) ->
+            drawCircle(
+                color = Color(0xFF4A2B1D),
+                radius = r * scale,
+                center = androidx.compose.ui.geometry.Offset(offsetX + cx * scale, offsetY + cy * scale)
+            )
+        }
+
+        // Cookie outline + B cutouts outline
+        val outlineStroke = Stroke(
+            width = 15f * scale,
+            cap = StrokeCap.Round,
+            join = androidx.compose.ui.graphics.StrokeJoin.Round
+        )
+        drawPath(path = scaledCookie, color = Color(0xFF4A2B1D), style = outlineStroke)
+        drawPath(path = scaledTopCutout, color = Color(0xFF4A2B1D), style = outlineStroke)
+        drawPath(path = scaledBottomCutout, color = Color(0xFF4A2B1D), style = outlineStroke)
+
+        // Floating crumbs on right
+        drawCircle(
+            color = Color(0xFFF6C574),
+            radius = 18f * scale,
+            center = androidx.compose.ui.geometry.Offset(offsetX + 718f * scale, offsetY + 392f * scale)
+        )
+        drawCircle(
+            color = Color(0xFFC8873A),
+            radius = 18f * scale,
+            center = androidx.compose.ui.geometry.Offset(offsetX + 718f * scale, offsetY + 392f * scale),
+            style = Stroke(width = 6f * scale)
+        )
+        drawCircle(
+            color = Color(0xFFE5A552),
+            radius = 16f * scale,
+            center = androidx.compose.ui.geometry.Offset(offsetX + 710f * scale, offsetY + 472f * scale)
+        )
+        drawCircle(
+            color = Color(0xFFC8873A),
+            radius = 16f * scale,
+            center = androidx.compose.ui.geometry.Offset(offsetX + 710f * scale, offsetY + 472f * scale),
+            style = Stroke(width = 6f * scale)
+        )
+
+        // Emerald sparkle star
+        drawPath(path = scaledSparkle, color = Color(0xFF26B966))
+        drawPath(
+            path = scaledSparkle,
+            color = Color(0xFF26B966),
+            style = Stroke(
+                width = 10f * scale,
+                cap = StrokeCap.Round,
+                join = androidx.compose.ui.graphics.StrokeJoin.Round
+            )
+        )
+    }
+}
+
 @Composable
 public fun LinearMeter(
     progress: Float,

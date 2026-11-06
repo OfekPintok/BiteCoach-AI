@@ -5,9 +5,19 @@ import com.ofekpintok.bitecoach.core.database.di.databaseModule
 import com.ofekpintok.bitecoach.core.datastore.di.dataStoreModule
 import com.ofekpintok.bitecoach.core.navigation.di.navigationModule
 import com.ofekpintok.bitecoach.core.network.di.networkModule
+import com.ofekpintok.bitecoach.feature.auth.data.di.authDataModule
+import com.ofekpintok.bitecoach.feature.auth.presentation.di.authPresentationModule
+import com.ofekpintok.bitecoach.feature.onboarding.data.di.onboardingDataModule
+import com.ofekpintok.bitecoach.feature.onboarding.presentation.di.onboardingPresentationModule
 import com.ofekpintok.bitecoach.feature.profile.data.di.profileDataModule
 import com.ofekpintok.bitecoach.feature.profile.presentation.di.profilePresentationModule
+import com.ofekpintok.bitecoach.navigation.AppStartResolver
 import org.koin.core.module.Module
+import org.koin.dsl.module
+
+private val appStartModule: Module = module {
+    single { AppStartResolver(get(), get(), get()) }
+}
 
 public fun sharedCoreModules(
     extraModules: List<Module> = emptyList()
@@ -17,6 +27,11 @@ public fun sharedCoreModules(
     dataStoreModule,
     databaseModule,
     navigationModule,
+    onboardingDataModule,
+    onboardingPresentationModule,
+    authDataModule,
+    authPresentationModule,
     profileDataModule,
-    profilePresentationModule
+    profilePresentationModule,
+    appStartModule,
 ) + extraModules

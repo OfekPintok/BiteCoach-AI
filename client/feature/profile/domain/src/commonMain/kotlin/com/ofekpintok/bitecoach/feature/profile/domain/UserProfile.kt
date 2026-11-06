@@ -37,7 +37,8 @@ public data class UserProfile(
     val name: String,
     val email: String,
     val dailyGoals: DailyGoals,
-    val bodyMetrics: BodyMetrics? = null
+    val bodyMetrics: BodyMetrics? = null,
+    val goalsConfigured: Boolean = true
 ) {
     public fun toUserSummary(): UserSummary = UserSummary(
         id = id,

@@ -15,8 +15,11 @@ import io.ktor.http.headersOf
 import kotlinx.coroutines.delay
 import kotlinx.serialization.json.Json
 import kotlinx.serialization.json.JsonObject
+import kotlinx.serialization.json.JsonPrimitive
+import kotlinx.serialization.json.booleanOrNull
 import kotlinx.serialization.json.buildJsonObject
 import kotlinx.serialization.json.jsonObject
+import kotlinx.serialization.json.jsonPrimitive
 import kotlin.random.Random
 
 public typealias MockRouteHandler = suspend MockRequestHandleScope.(HttpRequestData) -> HttpResponseData
@@ -30,12 +33,137 @@ public class MockBackendRouter(
         val handler: MockRouteHandler
     )
 
+    private data class StoredUserAccount(
+        val id: String,
+        val email: String,
+        val password: String?,
+        val userJson: String
+    )
+
     private val routes = mutableListOf<RouteEntry>()
     private var rng = Random(chaosConfig.randomSeed)
+    private val accountsByEmail = linkedMapOf<String, StoredUserAccount>()
     private var currentUserJson: String = DEFAULT_USER_ME_JSON
 
     init {
+        val seedUser = StoredUserAccount(
+            id = "usr_alex_01",
+            email = "alex.rivera@bitecoach.ai",
+            password = "password123",
+            userJson = DEFAULT_USER_ME_JSON
+        )
+        accountsByEmail[seedUser.email.lowercase()] = seedUser
+        registerDefaultAuthRoutes()
         registerDefaultProfileRoutes()
+    }
+
+    private fun registerDefaultAuthRoutes() {
+        register(HttpMethod.Post, "/auth/register") { request ->
+            val bodyText = request.body.toByteArray().decodeToString()
+            val payload = Json.parseToJsonElement(bodyText).jsonObject
+            val email = payload["email"]?.jsonPrimitive?.content?.trim().orEmpty()
+            val password = payload["password"]?.jsonPrimitive?.content.orEmpty()
+            val normalizedEmail = email.lowercase()
+
+            if (email.isBlank() || password.isBlank()) {
+                return@register respondJson(
+                    content = """{"error":"Email and password are required"}""",
+                    status = HttpStatusCode.BadRequest
+                )
+            }
+            if (accountsByEmail.containsKey(normalizedEmail)) {
+                return@register respondJson(
+                    content = """{"error":"Email already registered"}""",
+                    status = HttpStatusCode.Conflict
+                )
+            }
+
+            val userId = "usr_${accountsByEmail.size + 1}"
+            val displayName = email.substringBefore('@').ifBlank { "BiteCoach User" }
+            val newUserJson = buildNewUserJson(
+                id = userId,
+                name = displayName,
+                email = email,
+                goalsConfigured = false
+            )
+            val account = StoredUserAccount(
+                id = userId,
+                email = email,
+                password = password,
+                userJson = newUserJson
+            )
+            accountsByEmail[normalizedEmail] = account
+            currentUserJson = newUserJson
+
+            respondJson(
+                content = buildAuthResponseJson(account),
+                status = HttpStatusCode.Created
+            )
+        }
+
+        register(HttpMethod.Post, "/auth/login") { request ->
+            val bodyText = request.body.toByteArray().decodeToString()
+            val payload = Json.parseToJsonElement(bodyText).jsonObject
+            val email = payload["email"]?.jsonPrimitive?.content?.trim().orEmpty()
+            val password = payload["password"]?.jsonPrimitive?.content.orEmpty()
+            val account = accountsByEmail[email.lowercase()]
+
+            if (account == null || account.password == null || account.password != password) {
+                return@register respondJson(
+                    content = """{"error":"Invalid email or password"}""",
+                    status = HttpStatusCode.Unauthorized
+                )
+            }
+
+            currentUserJson = account.userJson
+            respondJson(
+                content = buildAuthResponseJson(account),
+                status = HttpStatusCode.OK
+            )
+        }
+
+        register(HttpMethod.Post, "/auth/google") { request ->
+            val bodyText = request.body.toByteArray().decodeToString()
+            val payload = Json.parseToJsonElement(bodyText).jsonObject
+            val idToken = payload["idToken"]?.jsonPrimitive?.content?.trim().orEmpty()
+
+            if (idToken.isBlank()) {
+                return@register respondJson(
+                    content = """{"error":"Invalid Google ID token"}""",
+                    status = HttpStatusCode.Unauthorized
+                )
+            }
+
+            val googleEmail = if (idToken.contains("@")) {
+                idToken.lowercase()
+            } else {
+                "google.$idToken@bitecoach.ai".lowercase()
+            }
+            val existing = accountsByEmail[googleEmail]
+            val account = if (existing != null) {
+                existing
+            } else {
+                val userId = "usr_google_${accountsByEmail.size + 1}"
+                val newUserJson = buildNewUserJson(
+                    id = userId,
+                    name = "Google User",
+                    email = googleEmail,
+                    goalsConfigured = false
+                )
+                StoredUserAccount(
+                    id = userId,
+                    email = googleEmail,
+                    password = null,
+                    userJson = newUserJson
+                ).also { accountsByEmail[googleEmail] = it }
+            }
+
+            currentUserJson = account.userJson
+            respondJson(
+                content = buildAuthResponseJson(account),
+                status = HttpStatusCode.OK
+            )
+        }
     }
 
     private fun registerDefaultProfileRoutes() {
@@ -52,8 +180,16 @@ public class MockBackendRouter(
                 if (payload.containsKey("bodyMetrics")) {
                     payload["bodyMetrics"]?.let { put("bodyMetrics", it) }
                 }
+                put("goalsConfigured", JsonPrimitive(true))
             }
-            currentUserJson = updated.toString()
+            val updatedJsonString = updated.toString()
+            currentUserJson = updatedJsonString
+            val email = updated["email"]?.jsonPrimitive?.content?.lowercase()
+            if (email != null) {
+                accountsByEmail[email]?.let { acc ->
+                    accountsByEmail[email] = acc.copy(userJson = updatedJsonString)
+                }
+            }
             respondJson(currentUserJson, HttpStatusCode.OK)
         }
     }
@@ -128,6 +264,7 @@ public class MockBackendRouter(
               "id": "usr_alex_01",
               "name": "Alex Rivera",
               "email": "alex.rivera@bitecoach.ai",
+              "goalsConfigured": true,
               "dailyGoals": {
                 "calories": 1850,
                 "proteinGrams": 139.0,
@@ -145,6 +282,45 @@ public class MockBackendRouter(
               }
             }
         """
+
+        private fun buildNewUserJson(
+            id: String,
+            name: String,
+            email: String,
+            goalsConfigured: Boolean
+        ): String = """
+            {
+              "id": "$id",
+              "name": "$name",
+              "email": "$email",
+              "goalsConfigured": $goalsConfigured,
+              "dailyGoals": {
+                "calories": 1850,
+                "proteinGrams": 139.0,
+                "carbsGrams": 208.0,
+                "fatGrams": 51.0,
+                "waterMl": 2500
+              }
+            }
+        """.trimIndent()
+
+        private fun buildAuthResponseJson(account: StoredUserAccount): String {
+            val userObj = Json.parseToJsonElement(account.userJson).jsonObject
+            val goalsConfigured = userObj["goalsConfigured"]?.jsonPrimitive?.booleanOrNull ?: false
+            val name = userObj["name"]?.jsonPrimitive?.content ?: account.email
+            return buildJsonObject {
+                put("accessToken", JsonPrimitive("mock-jwt-${account.id}"))
+                put(
+                    "user",
+                    buildJsonObject {
+                        put("id", JsonPrimitive(account.id))
+                        put("email", JsonPrimitive(account.email))
+                        put("name", JsonPrimitive(name))
+                        put("goalsConfigured", JsonPrimitive(goalsConfigured))
+                    }
+                )
+            }.toString()
+        }
 
         private fun normalizePath(path: String): String =
             "/" + path.trim().removePrefix("/api/v1").trim('/')

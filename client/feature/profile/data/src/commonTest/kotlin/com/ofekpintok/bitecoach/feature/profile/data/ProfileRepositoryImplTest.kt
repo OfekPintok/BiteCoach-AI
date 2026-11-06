@@ -235,5 +235,33 @@ class ProfileRepositoryImplTest {
         val refreshed = repository.refreshProfile().getOrThrow()
         assertEquals(newGoals, refreshed.dailyGoals)
         assertEquals(newMetrics, refreshed.bodyMetrics)
+        assertTrue(refreshed.goalsConfigured)
+    }
+
+    @Test
+    fun `UserDtoMapper maps goalsConfigured false and clearCache removes cached profile`() = runTest {
+        val unconfiguredDto = UserDto(
+            id = "usr_2",
+            name = "Dana",
+            email = "dana@bitecoach.ai",
+            dailyGoals = DailyGoalsDto(
+                calories = 1850,
+                proteinGrams = 139.0,
+                carbsGrams = 208.0,
+                fatGrams = 51.0,
+                waterMl = 2500
+            ),
+            goalsConfigured = false
+        )
+        val mapped = UserDtoMapper.toDomain(unconfiguredDto).getOrThrow()
+        assertEquals(false, mapped.goalsConfigured)
+
+        val store = InMemoryPreferencesStore()
+        val localDataSource = ProfileLocalDataSource(store)
+        localDataSource.saveProfile(mapped)
+        assertEquals(mapped, localDataSource.getProfile())
+
+        localDataSource.clearProfile()
+        assertNull(localDataSource.getProfile())
     }
 }

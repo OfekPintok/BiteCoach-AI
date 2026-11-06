@@ -28,7 +28,8 @@ internal data class UserDto(
     @SerialName("name") val name: String,
     @SerialName("email") val email: String,
     @SerialName("dailyGoals") val dailyGoals: DailyGoalsDto? = null,
-    @SerialName("bodyMetrics") val bodyMetrics: BodyMetricsDto? = null
+    @SerialName("bodyMetrics") val bodyMetrics: BodyMetricsDto? = null,
+    @SerialName("goalsConfigured") val goalsConfigured: Boolean = true
 )
 
 @Serializable

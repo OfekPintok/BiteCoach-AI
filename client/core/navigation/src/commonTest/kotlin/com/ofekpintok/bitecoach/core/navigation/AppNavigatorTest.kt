@@ -20,9 +20,9 @@ class AppNavigatorTest {
     fun switchTopLevelReplacesRootBetweenLogAndProfile() {
         val navigator = AppNavigator()
 
-        navigator.switchTopLevel(ProfileKey)
-        assertEquals(ProfileKey, navigator.currentKey.value)
-        assertEquals(listOf<NavKey>(ProfileKey), navigator.backStack.value)
+        navigator.switchTopLevel(ProfileKey())
+        assertEquals(ProfileKey(), navigator.currentKey.value)
+        assertEquals(listOf<NavKey>(ProfileKey()), navigator.backStack.value)
 
         navigator.switchTopLevel(LogKey())
         assertEquals(LogKey(), navigator.currentKey.value)

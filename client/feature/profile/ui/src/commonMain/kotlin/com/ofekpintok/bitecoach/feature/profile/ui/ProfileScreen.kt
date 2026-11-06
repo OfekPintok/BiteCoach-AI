@@ -25,7 +25,6 @@ import androidx.compose.material3.ExperimentalMaterial3Api
 import androidx.compose.material3.Icon
 import androidx.compose.material3.ModalBottomSheet
 import androidx.compose.material3.Slider
-import androidx.compose.material3.SliderDefaults
 import androidx.compose.material3.SnackbarHost
 import androidx.compose.material3.SnackbarHostState
 import androidx.compose.material3.Surface
@@ -59,6 +58,7 @@ import com.ofekpintok.bitecoach.core.designsystem.resources.cd_decrease_water_go
 import com.ofekpintok.bitecoach.core.designsystem.resources.cd_increase_metric
 import com.ofekpintok.bitecoach.core.designsystem.resources.cd_increase_water_goal
 import com.ofekpintok.bitecoach.core.designsystem.resources.profile_calculate_for_me
+import com.ofekpintok.bitecoach.core.designsystem.resources.profile_continue_cta
 import com.ofekpintok.bitecoach.core.designsystem.resources.profile_daily_budget_label
 import com.ofekpintok.bitecoach.core.designsystem.resources.profile_daily_hydration_glasses
 import com.ofekpintok.bitecoach.core.designsystem.resources.profile_daily_hydration_title
@@ -71,6 +71,7 @@ import com.ofekpintok.bitecoach.core.designsystem.resources.profile_macro_pct_fo
 import com.ofekpintok.bitecoach.core.designsystem.resources.profile_macro_protein
 import com.ofekpintok.bitecoach.core.designsystem.resources.profile_macro_split_label
 import com.ofekpintok.bitecoach.core.designsystem.resources.profile_macro_split_total
+import com.ofekpintok.bitecoach.core.designsystem.resources.profile_onboarding_footer_hint
 import com.ofekpintok.bitecoach.core.designsystem.resources.profile_save_changes
 import com.ofekpintok.bitecoach.core.designsystem.resources.profile_save_footer_hint
 import com.ofekpintok.bitecoach.core.designsystem.resources.profile_saving
@@ -105,6 +106,7 @@ import com.ofekpintok.bitecoach.core.designsystem.resources.wizard_sex_other
 import com.ofekpintok.bitecoach.core.designsystem.resources.wizard_target_objective_label
 import com.ofekpintok.bitecoach.core.designsystem.resources.wizard_title
 import com.ofekpintok.bitecoach.core.model.DailyGoals
+import com.ofekpintok.bitecoach.core.navigation.ProfileMode
 import com.ofekpintok.bitecoach.core.ui.NutritionFormatter
 import com.ofekpintok.bitecoach.feature.profile.domain.ActivityLevel
 import com.ofekpintok.bitecoach.feature.profile.domain.BiologicalSex
@@ -119,6 +121,7 @@ import com.ofekpintok.bitecoach.feature.profile.presentation.ProfileUiState
 import com.ofekpintok.bitecoach.feature.profile.presentation.ProfileViewModel
 import org.jetbrains.compose.resources.stringResource
 import org.koin.compose.viewmodel.koinViewModel
+import org.koin.core.parameter.parametersOf
 import kotlin.math.roundToInt
 
 private val StitchPrimaryDarkGreen = Color(0xFF006C49)
@@ -132,8 +135,13 @@ private val StitchWaterBlue = Color(0xFF38BDF8)
 
 @Composable
 public fun ProfileRoute(
+    mode: ProfileMode = ProfileMode.TAB,
+    onNavigateToMain: () -> Unit = {},
     modifier: Modifier = Modifier,
-    viewModel: ProfileViewModel = koinViewModel()
+    viewModel: ProfileViewModel = koinViewModel(
+        key = mode.name,
+        parameters = { parametersOf(mode) },
+    ),
 ) {
     val state by viewModel.uiState.collectAsState()
     val snackbarHostState = remember { SnackbarHostState() }
@@ -144,6 +152,7 @@ public fun ProfileRoute(
                 is ProfileEffect.ShowSnackbar -> {
                     snackbarHostState.showSnackbar(effect.message)
                 }
+                ProfileEffect.NavigateToMain -> onNavigateToMain()
             }
         }
     }
@@ -210,7 +219,8 @@ public fun ProfileScreen(
                         )
 
                         SaveChangesFooter(
-                            enabled = state.hasUnsavedChanges && !state.isSaving,
+                            mode = state.mode,
+                            enabled = state.isSaveEnabled,
                             isSaving = state.isSaving,
                             onSave = { onAction(ProfileAction.SaveChanges) }
                         )
@@ -688,10 +698,12 @@ private fun CircularStepperButton(
 
 @Composable
 private fun SaveChangesFooter(
+    mode: ProfileMode,
     enabled: Boolean,
     isSaving: Boolean,
     onSave: () -> Unit
 ) {
+    val isOnboarding = mode == ProfileMode.ONBOARDING
     Column(
         modifier = Modifier.fillMaxWidth(),
         horizontalAlignment = Alignment.CenterHorizontally,
@@ -716,15 +728,15 @@ private fun SaveChangesFooter(
                 horizontalArrangement = Arrangement.spacedBy(8.dp)
             ) {
                 Icon(
-                    imageVector = BiteCoachIcons.CheckCircle,
+                    imageVector = if (isOnboarding) BiteCoachIcons.ArrowForward else BiteCoachIcons.CheckCircle,
                     contentDescription = null,
                     modifier = Modifier.size(18.dp)
                 )
                 Text(
-                    text = if (isSaving) {
-                        stringResource(Res.string.profile_saving)
-                    } else {
-                        stringResource(Res.string.profile_save_changes)
+                    text = when {
+                        isSaving -> stringResource(Res.string.profile_saving)
+                        isOnboarding -> stringResource(Res.string.profile_continue_cta)
+                        else -> stringResource(Res.string.profile_save_changes)
                     },
                     fontSize = 14.sp,
                     fontWeight = FontWeight.SemiBold
@@ -733,7 +745,11 @@ private fun SaveChangesFooter(
         }
 
         Text(
-            text = stringResource(Res.string.profile_save_footer_hint),
+            text = if (isOnboarding) {
+                stringResource(Res.string.profile_onboarding_footer_hint)
+            } else {
+                stringResource(Res.string.profile_save_footer_hint)
+            },
             color = BiteCoachColors.TextSecondary,
             fontSize = 11.sp,
             textAlign = TextAlign.Center
@@ -1214,6 +1230,31 @@ private fun ProfileScreenErrorPreview() {
     BiteCoachTheme {
         ProfileScreen(
             state = ProfileUiState(isLoading = false, isError = true),
+            snackbarHostState = remember { SnackbarHostState() },
+            onAction = {}
+        )
+    }
+}
+
+@Preview
+@Composable
+private fun ProfileScreenOnboardingModePreview() {
+    BiteCoachTheme {
+        ProfileScreen(
+            state = ProfileUiState(
+                mode = ProfileMode.ONBOARDING,
+                isLoading = false,
+                draftGoals = DailyGoals(
+                    calories = 1850,
+                    proteinGrams = 139.0,
+                    carbsGrams = 208.0,
+                    fatGrams = 51.0,
+                    waterMl = 2500
+                ),
+                splitPercentages = MacroSplitPercentages(30, 45, 25),
+                waterGlassesEquivalent = 10,
+                hasUnsavedChanges = false
+            ),
             snackbarHostState = remember { SnackbarHostState() },
             onAction = {}
         )

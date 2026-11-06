@@ -62,7 +62,8 @@ internal object UserDtoMapper {
                     fatGrams = fatGrams,
                     waterMl = waterMl
                 ),
-                bodyMetrics = bodyMetrics
+                bodyMetrics = bodyMetrics,
+                goalsConfigured = dto.goalsConfigured
             )
         )
     }
@@ -72,7 +73,8 @@ internal object UserDtoMapper {
         name = domain.name,
         email = domain.email,
         dailyGoals = toDailyGoalsDto(domain.dailyGoals),
-        bodyMetrics = domain.bodyMetrics?.let(::toBodyMetricsDto)
+        bodyMetrics = domain.bodyMetrics?.let(::toBodyMetricsDto),
+        goalsConfigured = domain.goalsConfigured
     )
 
     fun toDailyGoalsDto(goals: DailyGoals): DailyGoalsDto = DailyGoalsDto(
