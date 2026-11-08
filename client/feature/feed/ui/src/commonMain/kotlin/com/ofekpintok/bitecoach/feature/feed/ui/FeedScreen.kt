@@ -340,7 +340,7 @@ public fun FeedScreen(
                     isSending = state.isSending,
                     onInputChanged = { onAction(FeedAction.InputChanged(it)) },
                     onSendClick = { onAction(FeedAction.SendMessage) },
-                    quickSuggestionsSlot = quickSuggestionsSlot
+                    quickSuggestionsSlot = if (state.showEmptyState) null else quickSuggestionsSlot
                 )
             }
         }
