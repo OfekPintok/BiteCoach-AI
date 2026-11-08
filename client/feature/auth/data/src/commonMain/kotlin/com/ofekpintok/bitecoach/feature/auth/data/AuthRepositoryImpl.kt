@@ -6,11 +6,13 @@ import com.ofekpintok.bitecoach.feature.auth.api.Session
 import com.ofekpintok.bitecoach.feature.auth.domain.AuthCredentials
 import com.ofekpintok.bitecoach.feature.auth.domain.AuthRepository
 import com.ofekpintok.bitecoach.feature.auth.domain.AuthenticatedUser
+import com.ofekpintok.bitecoach.feature.auth.domain.UserSessionDataCleaner
 import kotlinx.coroutines.flow.Flow
 
 internal class AuthRepositoryImpl(
     private val remoteDataSource: AuthRemoteDataSource,
-    private val localDataSource: SessionLocalDataSource
+    private val localDataSource: SessionLocalDataSource,
+    private val userSessionDataCleaner: UserSessionDataCleaner = UserSessionDataCleaner {}
 ) : AuthRepository {
 
     override fun observeSession(): Flow<Session?> =
@@ -18,6 +20,7 @@ internal class AuthRepositoryImpl(
 
     override suspend fun clearSession() {
         localDataSource.clearSession()
+        userSessionDataCleaner.clearUserData()
     }
 
     override suspend fun signUp(credentials: AuthCredentials): Result<AuthenticatedUser> {
@@ -55,6 +58,7 @@ internal class AuthRepositoryImpl(
 
     override suspend fun logOut(): Result<Unit> {
         localDataSource.clearSession()
+        userSessionDataCleaner.clearUserData()
         return Result.success(Unit)
     }
 

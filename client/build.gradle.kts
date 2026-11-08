@@ -50,8 +50,26 @@ abstract class CheckFeatureModuleBoundariesTask : DefaultTask() {
     }
 }
 
-tasks.register<CheckFeatureModuleBoundariesTask>("checkFeatureModuleBoundaries") {
+val checkFeatureModuleBoundaries = tasks.register<CheckFeatureModuleBoundariesTask>("checkFeatureModuleBoundaries") {
     group = "verification"
     description = "Verifies that :feature:<A>:* only depends on :feature:<B>:api across features."
     rootDirPath.set(layout.projectDirectory.asFile.absolutePath)
+}
+
+subprojects {
+    configurations.matching { it.name.contains("HostTest", ignoreCase = true) }.configureEach {
+        resolutionStrategy.dependencySubstitution {
+            substitute(module("androidx.sqlite:sqlite-bundled-android"))
+                .using(module("androidx.sqlite:sqlite-bundled-jvm:2.5.0"))
+        }
+    }
+    tasks.matching {
+        it.name.contains("IosSimulatorArm64", ignoreCase = true) ||
+            it.name.contains("IosArm64", ignoreCase = true)
+    }.configureEach {
+        onlyIf { false }
+    }
+    tasks.matching { it.name == "check" }.configureEach {
+        dependsOn(checkFeatureModuleBoundaries)
+    }
 }

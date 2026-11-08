@@ -128,8 +128,18 @@ public class SignInWithGoogleUseCase(
     }
 }
 
-public class LogOutUseCase(
-    private val repository: AuthRepository
-) {
-    public suspend operator fun invoke(): Result<Unit> = repository.logOut()
+public fun interface UserSessionDataCleaner {
+    public suspend fun clearUserData()
 }
+
+public class LogOutUseCase(
+    private val repository: AuthRepository,
+    private val userSessionDataCleaner: UserSessionDataCleaner = UserSessionDataCleaner {}
+) {
+    public suspend operator fun invoke(): Result<Unit> {
+        val result = repository.logOut()
+        userSessionDataCleaner.clearUserData()
+        return result
+    }
+}
+

@@ -27,6 +27,7 @@ kotlin {
             api(project(":core:ai-parser"))
             api(libs.ktor.client.mock)
             implementation(libs.kotlinx.serialization.json)
+            implementation(libs.kotlinx.datetime)
             implementation(libs.koin.core)
         }
         commonTest.dependencies {

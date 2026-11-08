@@ -1,5 +1,9 @@
 package com.ofekpintok.bitecoach.core.sync
 
+public fun interface MealSyncExecutor {
+    public suspend fun syncMeal(clientId: String): Result<Unit>
+}
+
 public interface SyncScheduler {
     public fun enqueueMealSync(clientId: String)
 

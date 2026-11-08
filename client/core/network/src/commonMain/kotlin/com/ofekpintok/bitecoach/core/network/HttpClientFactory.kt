@@ -9,6 +9,7 @@ import io.ktor.client.plugins.plugin
 import io.ktor.client.request.header
 import io.ktor.http.ContentType
 import io.ktor.http.HttpHeaders
+import io.ktor.http.HttpStatusCode
 import io.ktor.http.contentType
 import io.ktor.serialization.kotlinx.json.json
 import kotlinx.serialization.json.Json
@@ -26,7 +27,8 @@ public object HttpClientFactory {
         engine: HttpClientEngine,
         tokenProvider: SessionTokenProvider,
         baseUrl: String = "https://api.bitecoach.ai/api/v1/",
-        json: Json = defaultJson
+        json: Json = defaultJson,
+        unauthorizedHandler: UnauthorizedHandler? = null
     ): HttpClient {
         val client = HttpClient(engine) {
             expectSuccess = false
@@ -43,8 +45,15 @@ public object HttpClientFactory {
             if (!token.isNullOrBlank() && !request.headers.contains(HttpHeaders.Authorization)) {
                 request.header(HttpHeaders.Authorization, "Bearer $token")
             }
-            execute(request)
+            val call = execute(request)
+            if (call.response.status == HttpStatusCode.Unauthorized &&
+                !call.request.url.encodedPath.contains("/auth/")
+            ) {
+                unauthorizedHandler?.onUnauthorized()
+            }
+            call
         }
         return client
     }
 }
+

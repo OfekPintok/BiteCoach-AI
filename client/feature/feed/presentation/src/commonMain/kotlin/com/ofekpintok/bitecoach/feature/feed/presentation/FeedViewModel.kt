@@ -1,0 +1,432 @@
+package com.ofekpintok.bitecoach.feature.feed.presentation
+
+import androidx.lifecycle.ViewModel
+import androidx.lifecycle.viewModelScope
+import com.ofekpintok.bitecoach.core.common.ClockProvider
+import com.ofekpintok.bitecoach.core.common.TimeZoneProvider
+import com.ofekpintok.bitecoach.core.model.MacroNutrients
+import com.ofekpintok.bitecoach.feature.feed.domain.ActiveParseSession
+import com.ofekpintok.bitecoach.feature.feed.domain.AddMealNoteUseCase
+import com.ofekpintok.bitecoach.feature.feed.domain.AddWaterGlassUseCase
+import com.ofekpintok.bitecoach.feature.feed.domain.GroupMealsBySlotUseCase
+import com.ofekpintok.bitecoach.feature.feed.domain.LocalDateUtils
+import com.ofekpintok.bitecoach.feature.feed.domain.Meal
+import com.ofekpintok.bitecoach.feature.feed.domain.MealItem
+import com.ofekpintok.bitecoach.feature.feed.domain.ObserveDailyLogUseCase
+import com.ofekpintok.bitecoach.feature.feed.domain.ObserveHudUseCase
+import com.ofekpintok.bitecoach.feature.feed.domain.ParseAndLogMealUseCase
+import com.ofekpintok.bitecoach.feature.feed.domain.RefreshDailyLogUseCase
+import com.ofekpintok.bitecoach.feature.feed.domain.RescaleMealItemUseCase
+import com.ofekpintok.bitecoach.feature.feed.domain.RetrySyncUseCase
+import com.ofekpintok.bitecoach.feature.feed.domain.UpdateMealPortionsUseCase
+import kotlinx.coroutines.channels.Channel
+import kotlinx.coroutines.flow.Flow
+import kotlinx.coroutines.flow.MutableStateFlow
+import kotlinx.coroutines.flow.SharingStarted
+import kotlinx.coroutines.flow.StateFlow
+import kotlinx.coroutines.flow.collect
+import kotlinx.coroutines.flow.combine
+import kotlinx.coroutines.flow.receiveAsFlow
+import kotlinx.coroutines.flow.stateIn
+import kotlinx.coroutines.flow.update
+import kotlinx.coroutines.launch
+import kotlinx.datetime.LocalDate
+
+public class FeedViewModel(
+    private val observeDailyLogUseCase: ObserveDailyLogUseCase,
+    private val refreshDailyLogUseCase: RefreshDailyLogUseCase,
+    private val observeHudUseCase: ObserveHudUseCase,
+    private val parseAndLogMealUseCase: ParseAndLogMealUseCase,
+    private val rescaleMealItemUseCase: RescaleMealItemUseCase,
+    private val updateMealPortionsUseCase: UpdateMealPortionsUseCase,
+    private val addMealNoteUseCase: AddMealNoteUseCase,
+    private val addWaterGlassUseCase: AddWaterGlassUseCase,
+    private val retrySyncUseCase: RetrySyncUseCase,
+    private val groupMealsBySlotUseCase: GroupMealsBySlotUseCase,
+    private val clockProvider: ClockProvider,
+    private val timeZoneProvider: TimeZoneProvider,
+    dateIso: String? = null
+) : ViewModel() {
+
+    private data class TransientState(
+        val inputText: String = "",
+        val isRefreshing: Boolean = false,
+        val editSheetMeal: Meal? = null,
+        val editSheetBaselineItems: Map<String, MealItem> = emptyMap(),
+        val editSheetDraftInputs: Map<String, String> = emptyMap(),
+        val isSavingEditPortions: Boolean = false,
+        val noteSheet: AddNoteSheetUiState? = null
+    )
+
+    private val todayDate: LocalDate
+        get() = LocalDateUtils.currentLocalDate(clockProvider, timeZoneProvider)
+
+    public val mode: FeedMode = run {
+        val parsedDate = dateIso?.takeIf { it.isNotBlank() }?.let {
+            runCatching { LocalDate.parse(it) }.getOrNull()
+        }
+        val today = todayDate
+        if (parsedDate != null && parsedDate != today) {
+            FeedMode.ReadOnly(parsedDate)
+        } else {
+            FeedMode.Live(parsedDate ?: today)
+        }
+    }
+
+    private val transient = MutableStateFlow(TransientState())
+    private val latestMeals = MutableStateFlow<List<Meal>>(emptyList())
+
+    private val _effects = Channel<FeedEffect>(Channel.BUFFERED)
+    public val effects: Flow<FeedEffect> = _effects.receiveAsFlow()
+
+    public val uiState: StateFlow<FeedUiState> = combine(
+        observeHudUseCase(mode.date),
+        observeDailyLogUseCase(mode.date),
+        parseAndLogMealUseCase.activeParseSession,
+        transient
+    ) { hudSnapshot, dailyLog, activeSession, t ->
+        latestMeals.value = dailyLog.meals
+        val hudUi = NutritionHudUi.fromDomain(hudSnapshot, mode.date)
+        val inFlightParse = if (mode.isReadOnly) {
+            InFlightParseState.Idle
+        } else {
+            when (activeSession) {
+                ActiveParseSession.Idle -> InFlightParseState.Idle
+                is ActiveParseSession.Parsing -> InFlightParseState.Parsing(
+                    rawInput = activeSession.rawInput,
+                    statusMessage = activeSession.statusMessage
+                )
+                is ActiveParseSession.Error -> InFlightParseState.Error(
+                    rawInput = activeSession.rawInput,
+                    errorMessage = activeSession.errorMessage
+                )
+            }
+        }
+        val slottedMeals = groupMealsBySlotUseCase(dailyLog.meals)
+        val timeline = FeedTimelineMapper.map(
+            slottedMeals = slottedMeals,
+            calorieGoal = hudUi.calorieGoal,
+            totalDailyCalories = hudUi.caloriesConsumed,
+            isToday = !mode.isReadOnly,
+            isReadOnly = mode.isReadOnly,
+            timeZone = timeZoneProvider.currentTimeZone(),
+            inFlightParse = inFlightParse
+        )
+        val isSending = inFlightParse is InFlightParseState.Parsing
+        val showEmptyState = dailyLog.meals.isEmpty() && inFlightParse is InFlightParseState.Idle
+        val editSheetUi = t.editSheetMeal?.let { meal ->
+            buildEditPortionsSheetUi(
+                meal = meal,
+                baselineItemsById = t.editSheetBaselineItems,
+                draftInputs = t.editSheetDraftInputs,
+                isSaving = t.isSavingEditPortions
+            )
+        }
+
+        FeedUiState(
+            isLoading = false,
+            isRefreshing = t.isRefreshing,
+            mode = mode,
+            hud = hudUi,
+            timeline = timeline,
+            showEmptyState = showEmptyState,
+            inputText = t.inputText,
+            isSending = isSending,
+            canSend = !mode.isReadOnly && !isSending && t.inputText.trim().isNotEmpty(),
+            editSheet = editSheetUi,
+            noteSheet = t.noteSheet
+        )
+    }.stateIn(
+        scope = viewModelScope,
+        started = SharingStarted.WhileSubscribed(5_000),
+        initialValue = FeedUiState.initial(mode)
+    )
+
+    init {
+        refreshSilently()
+        if (!mode.isReadOnly) {
+            viewModelScope.launch {
+                parseAndLogMealUseCase.loggedMeals.collect {
+                    _effects.trySend(FeedEffect.ScrollToBottom)
+                }
+            }
+        }
+    }
+
+    public fun onAction(action: FeedAction) {
+        when (action) {
+            is FeedAction.InputChanged -> {
+                if (mode.isReadOnly) return
+                transient.update { it.copy(inputText = action.text) }
+            }
+            FeedAction.SendMessage -> handleSendMessage()
+            is FeedAction.RetryParse -> handleRetryParse(action.rawInput)
+            FeedAction.DismissParseError -> {
+                parseAndLogMealUseCase.dismissError()
+            }
+            FeedAction.AddWaterGlass -> handleAddWaterGlass()
+            FeedAction.Refresh -> handleRefresh()
+            is FeedAction.RetrySync -> handleRetrySync(action.mealClientId)
+            is FeedAction.OpenEditPortions -> handleOpenEditPortions(action.mealClientId)
+            is FeedAction.UpdatePortionGrams -> handleUpdatePortionGrams(action.itemId, action.gramsText)
+            is FeedAction.StepPortionGrams -> handleStepPortionGrams(action.itemId, action.deltaGrams)
+            FeedAction.SaveEditedPortions -> handleSaveEditedPortions()
+            FeedAction.DismissEditPortions -> {
+                transient.update {
+                    it.copy(
+                        editSheetMeal = null,
+                        editSheetBaselineItems = emptyMap(),
+                        editSheetDraftInputs = emptyMap(),
+                        isSavingEditPortions = false
+                    )
+                }
+            }
+            is FeedAction.OpenAddNote -> handleOpenAddNote(action.mealClientId)
+            is FeedAction.NoteTextChanged -> handleNoteTextChanged(action.text)
+            FeedAction.SaveMealNote -> handleSaveMealNote()
+            FeedAction.DismissAddNote -> {
+                transient.update { it.copy(noteSheet = null) }
+            }
+        }
+    }
+
+    private fun handleSendMessage() {
+        if (mode.isReadOnly) return
+        val rawText = transient.value.inputText.trim()
+        if (rawText.isEmpty() || parseAndLogMealUseCase.activeParseSession.value is ActiveParseSession.Parsing) return
+
+        transient.update { it.copy(inputText = "") }
+        executeStreamParse(rawText)
+    }
+
+    private fun handleRetryParse(rawInput: String) {
+        if (mode.isReadOnly) return
+        val trimmed = rawInput.trim()
+        if (trimmed.isEmpty()) return
+        executeStreamParse(trimmed)
+    }
+
+    private fun executeStreamParse(rawText: String) {
+        viewModelScope.launch {
+            parseAndLogMealUseCase.stream(rawText, isReadOnly = mode.isReadOnly).collect()
+        }
+    }
+
+    private fun handleAddWaterGlass() {
+        if (mode.isReadOnly) return
+        viewModelScope.launch {
+            addWaterGlassUseCase(date = mode.date, isReadOnly = mode.isReadOnly).onFailure { err ->
+                _effects.trySend(FeedEffect.ShowSnackbar(err.message ?: "Failed to log water glass."))
+            }
+        }
+    }
+
+    private fun handleRefresh() {
+        viewModelScope.launch {
+            transient.update { it.copy(isRefreshing = true) }
+            refreshDailyLogUseCase(mode.date)
+                .onFailure { err ->
+                    _effects.trySend(FeedEffect.ShowSnackbar(err.message ?: "Failed to refresh feed."))
+                }
+            transient.update { it.copy(isRefreshing = false) }
+        }
+    }
+
+    private fun refreshSilently() {
+        viewModelScope.launch {
+            refreshDailyLogUseCase(mode.date)
+        }
+    }
+
+    private fun handleRetrySync(mealClientId: String) {
+        viewModelScope.launch {
+            retrySyncUseCase(mealClientId).onFailure { err ->
+                _effects.trySend(FeedEffect.ShowSnackbar(err.message ?: "Sync failed. Will retry when online."))
+            }
+        }
+    }
+
+    private fun handleOpenEditPortions(mealClientId: String) {
+        if (mode.isReadOnly) return
+        val meal = latestMeals.value.firstOrNull { it.clientId == mealClientId } ?: return
+        val baselineItems = meal.items.associateBy { it.id }
+        val initialInputs = meal.items.associate { it.id to it.grams.toString() }
+        transient.update {
+            it.copy(
+                editSheetMeal = meal,
+                editSheetBaselineItems = baselineItems,
+                editSheetDraftInputs = initialInputs,
+                isSavingEditPortions = false
+            )
+        }
+    }
+
+    private fun handleUpdatePortionGrams(itemId: String, gramsText: String) {
+        if (mode.isReadOnly) return
+        val digitsOnly = gramsText.filter { it.isDigit() }.take(5)
+        transient.update { state ->
+            if (state.editSheetMeal == null) return@update state
+            state.copy(
+                editSheetDraftInputs = state.editSheetDraftInputs + (itemId to digitsOnly)
+            )
+        }
+    }
+
+    private fun handleStepPortionGrams(itemId: String, deltaGrams: Int) {
+        if (mode.isReadOnly) return
+        transient.update { state ->
+            val meal = state.editSheetMeal ?: return@update state
+            val currentItem = meal.items.firstOrNull { it.id == itemId } ?: return@update state
+            val currentGrams = state.editSheetDraftInputs[itemId]?.toIntOrNull() ?: currentItem.grams
+            val nextGrams = (currentGrams + deltaGrams).coerceAtLeast(5)
+            state.copy(
+                editSheetDraftInputs = state.editSheetDraftInputs + (itemId to nextGrams.toString())
+            )
+        }
+    }
+
+    private fun handleSaveEditedPortions() {
+        if (mode.isReadOnly) return
+        val state = transient.value
+        val meal = state.editSheetMeal ?: return
+        val gramsByItemId = mutableMapOf<String, Int>()
+        for (item in meal.items) {
+            val parsed = state.editSheetDraftInputs[item.id]?.toIntOrNull()
+            if (parsed == null || parsed <= 0) {
+                return
+            }
+            gramsByItemId[item.id] = parsed
+        }
+
+        viewModelScope.launch {
+            transient.update { it.copy(isSavingEditPortions = true) }
+            updateMealPortionsUseCase(
+                clientId = meal.clientId,
+                gramsByItemId = gramsByItemId,
+                baselineItemsById = state.editSheetBaselineItems,
+                isReadOnly = mode.isReadOnly
+            ).fold(
+                onSuccess = {
+                    transient.update {
+                        it.copy(
+                            editSheetMeal = null,
+                            editSheetBaselineItems = emptyMap(),
+                            editSheetDraftInputs = emptyMap(),
+                            isSavingEditPortions = false
+                        )
+                    }
+                },
+                onFailure = { err ->
+                    transient.update { it.copy(isSavingEditPortions = false) }
+                    _effects.trySend(FeedEffect.ShowSnackbar(err.message ?: "Failed to update portions."))
+                }
+            )
+        }
+    }
+
+    private fun handleOpenAddNote(mealClientId: String) {
+        if (mode.isReadOnly) return
+        val meal = latestMeals.value.firstOrNull { it.clientId == mealClientId } ?: return
+        transient.update {
+            it.copy(
+                noteSheet = AddNoteSheetUiState(
+                    mealClientId = meal.clientId,
+                    noteText = meal.note.orEmpty()
+                )
+            )
+        }
+    }
+
+    private fun handleNoteTextChanged(text: String) {
+        if (mode.isReadOnly) return
+        transient.update { state ->
+            val sheet = state.noteSheet ?: return@update state
+            val err = if (text.trim().length > AddMealNoteUseCase.MAX_NOTE_LENGTH) {
+                "Note cannot exceed ${AddMealNoteUseCase.MAX_NOTE_LENGTH} characters."
+            } else {
+                null
+            }
+            state.copy(
+                noteSheet = sheet.copy(
+                    noteText = text,
+                    errorMessage = err
+                )
+            )
+        }
+    }
+
+    private fun handleSaveMealNote() {
+        if (mode.isReadOnly) return
+        val sheet = transient.value.noteSheet ?: return
+        if (sheet.errorMessage != null) return
+
+        viewModelScope.launch {
+            transient.update { it.copy(noteSheet = sheet.copy(isSaving = true)) }
+            addMealNoteUseCase(
+                clientId = sheet.mealClientId,
+                note = sheet.noteText,
+                isReadOnly = mode.isReadOnly
+            ).fold(
+                onSuccess = {
+                    transient.update { it.copy(noteSheet = null) }
+                },
+                onFailure = { err ->
+                    transient.update {
+                        it.copy(
+                            noteSheet = sheet.copy(
+                                isSaving = false,
+                                errorMessage = err.message
+                            )
+                        )
+                    }
+                }
+            )
+        }
+    }
+
+    private fun buildEditPortionsSheetUi(
+        meal: Meal,
+        baselineItemsById: Map<String, MealItem>,
+        draftInputs: Map<String, String>,
+        isSaving: Boolean
+    ): EditPortionsSheetUiState {
+        var allValid = true
+        val itemUis = meal.items.map { item ->
+            val rawInput = draftInputs[item.id] ?: item.grams.toString()
+            val parsedGrams = rawInput.toIntOrNull()
+            if (parsedGrams == null || parsedGrams <= 0) {
+                allValid = false
+            }
+            val baseline = baselineItemsById[item.id] ?: item
+            val previewItem = if (parsedGrams != null && parsedGrams > 0) {
+                rescaleMealItemUseCase(
+                    item = item,
+                    newGrams = parsedGrams,
+                    baselineGrams = baseline.grams,
+                    baselineMacros = baseline.macros
+                ).getOrDefault(item)
+            } else {
+                item
+            }
+            EditPortionItemUi(
+                id = item.id,
+                name = item.name,
+                emoji = item.emoji,
+                grams = parsedGrams ?: 0,
+                gramsInput = rawInput,
+                previewMacros = previewItem.macros
+            )
+        }
+        val previewTotals = itemUis.fold(MacroNutrients.ZERO) { acc, itemUi ->
+            acc + itemUi.previewMacros
+        }
+        return EditPortionsSheetUiState(
+            mealClientId = meal.clientId,
+            items = itemUis,
+            previewTotals = previewTotals,
+            isValid = allValid && itemUis.isNotEmpty(),
+            isSaving = isSaving
+        )
+    }
+}
+

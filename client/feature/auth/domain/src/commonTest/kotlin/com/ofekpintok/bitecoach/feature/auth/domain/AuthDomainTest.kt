@@ -139,4 +139,21 @@ class AuthDomainTest {
         assertEquals(1, repo.googleCalls)
         assertEquals("google-id-token-xyz", repo.lastGoogleToken)
     }
+
+    @Test
+    fun `LogOutUseCase clears session and invokes UserSessionDataCleaner`() = runTest {
+        val repo = FakeAuthRepository()
+        repo.sessionFlow.value = Session("usr_1", "user@bitecoach.ai", "jwt-1", AuthProvider.EMAIL)
+        var cleanedCount = 0
+        val logOut = LogOutUseCase(
+            repository = repo,
+            userSessionDataCleaner = UserSessionDataCleaner { cleanedCount++ }
+        )
+
+        val result = logOut()
+        assertTrue(result.isSuccess)
+        assertNull(repo.sessionFlow.value)
+        assertEquals(1, cleanedCount)
+    }
 }
+

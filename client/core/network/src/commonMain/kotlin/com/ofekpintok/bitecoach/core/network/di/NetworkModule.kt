@@ -15,7 +15,9 @@ public val networkModule: Module = module {
         HttpClientFactory.create(
             engine = get(),
             tokenProvider = get(),
-            json = get()
+            json = get(),
+            unauthorizedHandler = getOrNull()
         )
     }
 }
+

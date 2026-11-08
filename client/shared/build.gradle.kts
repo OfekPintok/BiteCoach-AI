@@ -55,6 +55,7 @@ kotlin {
             api(project(":feature:profile:api"))
             api(project(":feature:onboarding:api"))
             api(project(":feature:auth:api"))
+            api(project(":feature:feed:api"))
             implementation(project(":feature:profile:data"))
             implementation(project(":feature:profile:presentation"))
             implementation(project(":feature:profile:ui"))
@@ -64,6 +65,9 @@ kotlin {
             implementation(project(":feature:auth:data"))
             implementation(project(":feature:auth:presentation"))
             implementation(project(":feature:auth:ui"))
+            implementation(project(":feature:feed:data"))
+            implementation(project(":feature:feed:presentation"))
+            implementation(project(":feature:feed:ui"))
 
             implementation(libs.compose.runtime)
             implementation(libs.compose.foundation)

@@ -1,0 +1,302 @@
+package com.ofekpintok.bitecoach.feature.feed.data
+
+import com.ofekpintok.bitecoach.core.common.AppException
+import com.ofekpintok.bitecoach.core.common.ClockProvider
+import com.ofekpintok.bitecoach.core.common.TimeZoneProvider
+import com.ofekpintok.bitecoach.core.model.HydrationConstants
+import com.ofekpintok.bitecoach.core.model.MacroNutrients
+import com.ofekpintok.bitecoach.core.sync.SyncScheduler
+import com.ofekpintok.bitecoach.feature.feed.api.DailyThreadSummary
+import com.ofekpintok.bitecoach.feature.feed.api.FeedCacheCleaner
+import com.ofekpintok.bitecoach.feature.feed.api.MealHistoryEntry
+import com.ofekpintok.bitecoach.feature.feed.api.MealHistoryReader
+import com.ofekpintok.bitecoach.feature.feed.data.MealMapper.toCreateRequestDto
+import com.ofekpintok.bitecoach.feature.feed.data.MealMapper.toDomain
+import com.ofekpintok.bitecoach.feature.feed.data.MealMapper.toPatchRequestDto
+import com.ofekpintok.bitecoach.feature.feed.domain.DailyLog
+import com.ofekpintok.bitecoach.feature.feed.domain.HydrationRepository
+import com.ofekpintok.bitecoach.feature.feed.domain.LocalDateUtils
+import com.ofekpintok.bitecoach.feature.feed.domain.Meal
+import com.ofekpintok.bitecoach.feature.feed.domain.MealItem
+import com.ofekpintok.bitecoach.feature.feed.domain.MealRepository
+import com.ofekpintok.bitecoach.feature.feed.domain.MealSource
+import com.ofekpintok.bitecoach.feature.feed.domain.SyncStatus
+import kotlinx.coroutines.flow.Flow
+import kotlinx.coroutines.flow.combine
+import kotlinx.coroutines.flow.map
+import kotlinx.coroutines.sync.Mutex
+import kotlinx.coroutines.sync.withLock
+import kotlinx.datetime.LocalDate
+
+public class MealRepositoryImpl(
+    private val localDataSource: MealLocalDataSource,
+    private val remoteDataSource: MealRemoteDataSource,
+    private val syncScheduler: SyncScheduler,
+    private val timeZoneProvider: TimeZoneProvider
+) : MealRepository, MealHistoryReader, FeedCacheCleaner {
+
+    private val mutexRegistryLock = Mutex()
+    private val syncMutexByClientId = mutableMapOf<String, Mutex>()
+
+    private suspend fun syncMutexFor(clientId: String): Mutex =
+        mutexRegistryLock.withLock {
+            syncMutexByClientId.getOrPut(clientId) { Mutex() }
+        }
+
+    override fun observeDailyLog(date: LocalDate): Flow<DailyLog> =
+        combine(
+            localDataSource.observeAllMeals(),
+            localDataSource.observeWaterIntakeMl(date.toString())
+        ) { allMeals, standaloneWaterMl ->
+            val tz = timeZoneProvider.currentTimeZone()
+            val dayMeals = allMeals
+                .filter { meal ->
+                    LocalDateUtils.epochMillisToLocalDate(meal.timestampEpochMillis, tz) == date
+                }
+                .sortedBy { it.timestampEpochMillis }
+            val mealTotals = dayMeals.fold(MacroNutrients.ZERO) { acc, meal -> acc + meal.totals }
+            val combinedTotals = mealTotals.copy(waterMl = mealTotals.waterMl + standaloneWaterMl)
+            DailyLog(
+                date = date,
+                meals = dayMeals,
+                totals = combinedTotals,
+                waterIntakeMl = standaloneWaterMl
+            )
+        }
+
+    override suspend fun refresh(date: LocalDate): Result<Unit> {
+        val dateIso = date.toString()
+        val mealsResult = remoteDataSource.fetchMealsByDate(dateIso).map { dtos ->
+            val remoteMeals = dtos.map { it.toDomain(syncStatus = SyncStatus.SYNCED) }
+            localDataSource.mergeRemoteMeals(remoteMeals)
+        }
+        remoteDataSource.fetchHydration(dateIso).onSuccess { hydrationDto ->
+            val currentLocal = localDataSource.getWaterIntakeMl(dateIso)
+            if (hydrationDto.waterMl > currentLocal) {
+                localDataSource.setWaterIntakeMl(dateIso, hydrationDto.waterMl)
+            }
+        }
+        return mealsResult
+    }
+
+    override suspend fun saveOptimisticMeal(meal: Meal): Result<Meal> {
+        val pendingMeal = meal.copy(syncStatus = SyncStatus.PENDING)
+        localDataSource.upsertMeal(pendingMeal, localRevision = 1L)
+        syncScheduler.enqueueMealSync(pendingMeal.clientId)
+
+        val syncResult = syncPendingMeal(pendingMeal.clientId)
+        val currentStored = localDataSource.getMealByClientId(pendingMeal.clientId) ?: pendingMeal
+        return syncResult.fold(
+            onSuccess = { Result.success(it) },
+            onFailure = { Result.success(currentStored) }
+        )
+    }
+
+    override suspend fun updateMealPortions(
+        clientId: String,
+        updatedItems: List<MealItem>,
+        updatedTotals: MacroNutrients
+    ): Result<Meal> {
+        val updatedMeal = localDataSource.updateLocalMealEdit(clientId) { existing ->
+            existing.copy(
+                items = updatedItems,
+                totals = updatedTotals,
+                source = MealSource.MANUAL_EDITED,
+                syncStatus = SyncStatus.PENDING
+            )
+        } ?: return Result.failure(AppException.ValidationException("Meal not found: $clientId"))
+
+        syncScheduler.enqueueMealSync(clientId)
+
+        val mealMutex = syncMutexFor(clientId)
+        if (updatedMeal.serverId == null || mealMutex.isLocked) {
+            return Result.success(updatedMeal)
+        }
+
+        syncPendingMeal(clientId)
+        val latest = localDataSource.getMealByClientId(clientId) ?: updatedMeal
+        return Result.success(latest)
+    }
+
+    override suspend fun updateMealNote(clientId: String, note: String?): Result<Meal> {
+        val normalizedNote = note?.trim()?.takeIf { it.isNotEmpty() }
+        val updatedMeal = localDataSource.updateLocalMealEdit(clientId) { existing ->
+            val updatedSource = if (existing.source == MealSource.AI) {
+                MealSource.MANUAL_EDITED
+            } else {
+                existing.source
+            }
+            existing.copy(
+                note = normalizedNote,
+                source = updatedSource,
+                syncStatus = SyncStatus.PENDING
+            )
+        } ?: return Result.failure(AppException.ValidationException("Meal not found: $clientId"))
+
+        syncScheduler.enqueueMealSync(clientId)
+
+        val mealMutex = syncMutexFor(clientId)
+        if (updatedMeal.serverId == null || mealMutex.isLocked) {
+            return Result.success(updatedMeal)
+        }
+
+        syncPendingMeal(clientId)
+        val latest = localDataSource.getMealByClientId(clientId) ?: updatedMeal
+        return Result.success(latest)
+    }
+
+    override suspend fun syncPendingMeal(clientId: String): Result<Meal> {
+        val mealMutex = syncMutexFor(clientId)
+        return mealMutex.withLock {
+            var attempts = 0
+            while (attempts < MAX_FOLLOW_UP_SYNC_ATTEMPTS) {
+                attempts++
+                val (existing, snapshotRevision) = localDataSource.getMealSnapshotByClientId(clientId)
+                    ?: return@withLock Result.failure(AppException.ValidationException("Meal not found: $clientId"))
+
+                if (existing.syncStatus == SyncStatus.SYNCED) {
+                    return@withLock Result.success(existing)
+                }
+
+                val serverId = existing.serverId
+                val remoteResult = if (serverId == null) {
+                    remoteDataSource.createMeal(existing.toCreateRequestDto())
+                } else {
+                    remoteDataSource.patchMeal(serverId, existing.toPatchRequestDto())
+                }
+
+                val foldResult = remoteResult.fold(
+                    onSuccess = { dto ->
+                        val outcome = localDataSource.applySyncSuccess(
+                            clientId = clientId,
+                            syncedRevision = snapshotRevision,
+                            remoteMeal = dto.toDomain()
+                        ) ?: return@withLock Result.failure(
+                            AppException.ValidationException("Meal not found after sync: $clientId")
+                        )
+                        outcome
+                    },
+                    onFailure = { error ->
+                        localDataSource.applySyncFailure(clientId)
+                        return@withLock Result.failure(error)
+                    }
+                )
+
+                if (!foldResult.needsFollowUpPatch) {
+                    return@withLock Result.success(foldResult.meal)
+                }
+            }
+            val latest = localDataSource.getMealByClientId(clientId)
+                ?: return@withLock Result.failure(AppException.ValidationException("Meal not found: $clientId"))
+            Result.success(latest)
+        }
+    }
+
+    override suspend fun getMealByClientId(clientId: String): Meal? =
+        localDataSource.getMealByClientId(clientId)
+
+    override suspend fun clearLocalMeals() {
+        localDataSource.clearAll()
+        localDataSource.clearWaterIntake()
+    }
+
+    override suspend fun clearFeedCache() {
+        clearLocalMeals()
+    }
+
+    override fun observeMeals(
+        startDate: LocalDate,
+        endDate: LocalDate
+    ): Flow<List<MealHistoryEntry>> =
+        localDataSource.observeAllMeals().map { allMeals ->
+            val tz = timeZoneProvider.currentTimeZone()
+            allMeals.mapNotNull { meal ->
+                val localDate = LocalDateUtils.epochMillisToLocalDate(meal.timestampEpochMillis, tz)
+                if (localDate in startDate..endDate) {
+                    val localTime = LocalDateUtils.epochMillisToLocalTime(meal.timestampEpochMillis, tz)
+                    MealHistoryEntry(
+                        clientId = meal.clientId,
+                        timestampEpochMillis = meal.timestampEpochMillis,
+                        date = localDate,
+                        localTime = localTime,
+                        rawInput = meal.rawInput,
+                        totals = meal.totals
+                    )
+                } else {
+                    null
+                }
+            }
+        }
+
+    override fun observeDailySummaries(): Flow<List<DailyThreadSummary>> =
+        localDataSource.observeAllMeals().map { allMeals ->
+            val tz = timeZoneProvider.currentTimeZone()
+            allMeals
+                .groupBy { LocalDateUtils.epochMillisToLocalDate(it.timestampEpochMillis, tz) }
+                .entries
+                .map { (date, mealsForDate) ->
+                    val sorted = mealsForDate.sortedBy { it.timestampEpochMillis }
+                    DailyThreadSummary(
+                        date = date,
+                        mealCount = sorted.size,
+                        totalCalories = sorted.sumOf { it.totals.calories },
+                        lastMealPreview = sorted.lastOrNull()?.rawInput
+                    )
+                }
+                .sortedByDescending { it.date }
+        }
+
+    override suspend fun refreshHistory(days: Int): Result<Unit> =
+        remoteDataSource.fetchAllMeals().map { dtos ->
+            val remoteMeals = dtos.map { it.toDomain(syncStatus = SyncStatus.SYNCED) }
+            localDataSource.mergeRemoteMeals(remoteMeals)
+        }
+
+    private companion object {
+        const val MAX_FOLLOW_UP_SYNC_ATTEMPTS = 3
+    }
+}
+
+public class HydrationRepositoryImpl(
+    private val localDataSource: MealLocalDataSource,
+    private val remoteDataSource: MealRemoteDataSource,
+    private val clockProvider: ClockProvider,
+    private val timeZoneProvider: TimeZoneProvider
+) : HydrationRepository {
+
+    override fun observeWaterIntakeMl(date: LocalDate): Flow<Int> =
+        localDataSource.observeWaterIntakeMl(date.toString())
+
+    override suspend fun addGlass(date: LocalDate?): Result<Int> {
+        val targetDate = date ?: LocalDateUtils.epochMillisToLocalDate(
+            epochMillis = clockProvider.nowEpochMillis(),
+            timeZone = timeZoneProvider.currentTimeZone()
+        )
+        val dateIso = targetDate.toString()
+        val optimisticWaterMl = localDataSource.addWaterIntakeMl(
+            dateIso = dateIso,
+            deltaMl = HydrationConstants.WATER_GLASS_ML
+        )
+        val remoteResult = remoteDataSource.addHydration(
+            AddHydrationRequestDto(
+                date = dateIso,
+                deltaMl = HydrationConstants.WATER_GLASS_ML
+            )
+        )
+        return remoteResult.fold(
+            onSuccess = { dto ->
+                val resolvedMl = maxOf(optimisticWaterMl, dto.waterMl)
+                localDataSource.setWaterIntakeMl(dateIso, resolvedMl)
+                Result.success(resolvedMl)
+            },
+            onFailure = {
+                Result.success(optimisticWaterMl)
+            }
+        )
+    }
+
+    override suspend fun clearLocalHydration() {
+        localDataSource.clearWaterIntake()
+    }
+}
+

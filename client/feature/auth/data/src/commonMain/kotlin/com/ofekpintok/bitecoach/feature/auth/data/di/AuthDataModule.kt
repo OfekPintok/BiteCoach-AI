@@ -15,7 +15,7 @@ public val authDataModule: Module = module {
     single { AuthRemoteDataSource(get()) }
     single {
         SessionLocalDataSource(
-            preferencesStore = get(),
+            secureStorage = get(),
             json = get()
         )
     } binds arrayOf(
@@ -25,7 +25,8 @@ public val authDataModule: Module = module {
     single {
         AuthRepositoryImpl(
             remoteDataSource = get(),
-            localDataSource = get()
+            localDataSource = get(),
+            userSessionDataCleaner = getOrNull() ?: com.ofekpintok.bitecoach.feature.auth.domain.UserSessionDataCleaner {}
         )
     } binds arrayOf(
         AuthRepository::class,

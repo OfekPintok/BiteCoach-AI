@@ -12,10 +12,6 @@ import androidx.work.WorkerParameters
 import androidx.work.workDataOf
 import java.util.concurrent.TimeUnit
 
-public fun interface MealSyncExecutor {
-    public suspend fun syncMeal(clientId: String): Result<Unit>
-}
-
 public class MealSyncWorker(
     appContext: Context,
     params: WorkerParameters
@@ -33,7 +29,7 @@ public class MealSyncWorker(
 
     public companion object {
         public const val KEY_CLIENT_ID: String = "client_id"
-        public var executorProvider: (() -> MealSyncExecutor)? = null
+        public var executorProvider: (() -> MealSyncExecutor?)? = null
     }
 }
 
@@ -54,7 +50,7 @@ public class WorkManagerSyncScheduler(
 
         WorkManager.getInstance(context).enqueueUniqueWork(
             SyncScheduler.uniqueWorkName(clientId),
-            ExistingWorkPolicy.KEEP,
+            ExistingWorkPolicy.APPEND_OR_REPLACE,
             request
         )
     }

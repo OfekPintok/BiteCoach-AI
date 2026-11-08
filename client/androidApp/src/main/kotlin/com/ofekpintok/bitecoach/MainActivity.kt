@@ -10,9 +10,6 @@ import androidx.activity.result.contract.ActivityResultContracts
 import androidx.compose.runtime.Composable
 import androidx.compose.ui.tooling.preview.Preview
 import com.ofekpintok.bitecoach.core.navigation.AppNavigator
-import com.ofekpintok.bitecoach.di.sharedCoreModules
-import org.koin.core.context.GlobalContext
-import org.koin.core.context.startKoin
 
 class MainActivity : ComponentActivity() {
 
@@ -24,10 +21,7 @@ class MainActivity : ComponentActivity() {
         enableEdgeToEdge()
         super.onCreate(savedInstanceState)
 
-        val koin = GlobalContext.getOrNull() ?: startKoin {
-            modules(sharedCoreModules(listOf(createBackendFlavorModule(applicationContext))))
-        }.koin
-
+        val koin = BiteCoachApplication.ensureInitialized(applicationContext)
         val navigator = koin.get<AppNavigator>()
 
         setContent {

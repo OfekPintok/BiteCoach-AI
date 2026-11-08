@@ -23,6 +23,9 @@ kotlin {
         commonMain.dependencies {
             api(project(":core:common"))
             api(project(":core:model"))
+            api(project(":core:datastore"))
+            implementation(libs.androidx.sqlite)
+            implementation(libs.androidx.sqlite.bundled)
             implementation(libs.kotlinx.serialization.json)
             implementation(libs.koin.core)
         }

@@ -1,6 +1,6 @@
 package com.ofekpintok.bitecoach.feature.auth.data
 
-import com.ofekpintok.bitecoach.core.datastore.PreferencesStore
+import com.ofekpintok.bitecoach.core.datastore.SecureStorage
 import com.ofekpintok.bitecoach.core.network.HttpClientFactory
 import com.ofekpintok.bitecoach.core.network.SessionTokenProvider
 import com.ofekpintok.bitecoach.feature.auth.api.AuthProvider
@@ -8,6 +8,8 @@ import com.ofekpintok.bitecoach.feature.auth.api.Session
 import kotlinx.coroutines.flow.Flow
 import kotlinx.coroutines.flow.distinctUntilChanged
 import kotlinx.coroutines.flow.map
+import kotlinx.coroutines.sync.Mutex
+import kotlinx.coroutines.sync.withLock
 import kotlinx.serialization.Serializable
 import kotlinx.serialization.encodeToString
 import kotlinx.serialization.json.Json
@@ -21,30 +23,35 @@ internal data class StoredSessionDto(
 )
 
 internal class SessionLocalDataSource(
-    private val preferencesStore: PreferencesStore,
+    private val secureStorage: SecureStorage,
     private val json: Json = HttpClientFactory.defaultJson
 ) : SessionTokenProvider {
+    private val mutex = Mutex()
 
     fun observeSession(): Flow<Session?> =
-        preferencesStore.observeString(KEY_SESSION_JSON)
+        secureStorage.observeString(KEY_SESSION_JSON)
             .map { raw -> raw?.let(::decodeSessionOrNull) }
             .distinctUntilChanged()
 
     suspend fun getSession(): Session? =
-        preferencesStore.getString(KEY_SESSION_JSON)?.let(::decodeSessionOrNull)
+        secureStorage.getString(KEY_SESSION_JSON)?.let(::decodeSessionOrNull)
 
     suspend fun saveSession(session: Session) {
-        val dto = StoredSessionDto(
-            userId = session.userId,
-            email = session.email,
-            accessToken = session.accessToken,
-            authProvider = session.authProvider.name
-        )
-        preferencesStore.putString(KEY_SESSION_JSON, json.encodeToString(dto))
+        mutex.withLock {
+            val dto = StoredSessionDto(
+                userId = session.userId,
+                email = session.email,
+                accessToken = session.accessToken,
+                authProvider = session.authProvider.name
+            )
+            secureStorage.putString(KEY_SESSION_JSON, json.encodeToString(dto))
+        }
     }
 
     suspend fun clearSession() {
-        preferencesStore.remove(KEY_SESSION_JSON)
+        mutex.withLock {
+            secureStorage.remove(KEY_SESSION_JSON)
+        }
     }
 
     override suspend fun getAccessToken(): String? = getSession()?.accessToken

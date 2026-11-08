@@ -47,6 +47,7 @@ import com.ofekpintok.bitecoach.core.navigation.ProfileKey
 import com.ofekpintok.bitecoach.core.navigation.ProfileMode
 import com.ofekpintok.bitecoach.core.navigation.StatsKey
 import com.ofekpintok.bitecoach.feature.auth.ui.AuthRoute
+import com.ofekpintok.bitecoach.feature.feed.ui.FeedRoute
 import com.ofekpintok.bitecoach.feature.onboarding.ui.OnboardingRoute
 import com.ofekpintok.bitecoach.feature.profile.ui.ProfileRoute
 import com.ofekpintok.bitecoach.navigation.AppStartResolver
@@ -162,27 +163,7 @@ public fun App(
                 ) {
                     when (val key = currentKey) {
                         is LogKey -> {
-                            Box(
-                                modifier = Modifier
-                                    .fillMaxSize()
-                                    .padding(16.dp),
-                                contentAlignment = Alignment.Center
-                            ) {
-                                BcCard(modifier = Modifier.fillMaxWidth()) {
-                                    Text(
-                                        text = if (key.isReadOnly) "Daily Feed (${key.dateIso} • Read Only)" else "Daily Feed (Today)",
-                                        color = BiteCoachColors.TextPrimary,
-                                        fontSize = 18.sp,
-                                        fontWeight = FontWeight.Bold
-                                    )
-                                    Text(
-                                        text = "Epic 2 Auth & Onboarding Ready — Feed UI lands in Epic 3.",
-                                        color = BiteCoachColors.TextSecondary,
-                                        fontSize = 14.sp,
-                                        modifier = Modifier.padding(top = 6.dp)
-                                    )
-                                }
-                            }
+                            FeedRoute(dateIso = key.dateIso)
                         }
                         is ProfileKey -> {
                             ProfileRoute(mode = key.mode)

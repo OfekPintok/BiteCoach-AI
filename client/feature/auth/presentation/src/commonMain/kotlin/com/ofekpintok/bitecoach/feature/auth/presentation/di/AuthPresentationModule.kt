@@ -17,6 +17,12 @@ public val authPresentationModule: Module = module {
     factory { SignUpUseCase(get(), get()) }
     factory { LogInUseCase(get(), get()) }
     factory { SignInWithGoogleUseCase(get(), get()) }
-    factory { LogOutUseCase(get()) }
+    factory {
+        LogOutUseCase(
+            repository = get(),
+            userSessionDataCleaner = getOrNull() ?: com.ofekpintok.bitecoach.feature.auth.domain.UserSessionDataCleaner {}
+        )
+    }
     viewModel { AuthViewModel(get(), get(), get(), get()) }
 }
+

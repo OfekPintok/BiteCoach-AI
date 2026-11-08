@@ -1,0 +1,56 @@
+package com.ofekpintok.bitecoach.feature.feed.data
+
+import com.ofekpintok.bitecoach.core.network.safeApiCall
+import io.ktor.client.HttpClient
+import io.ktor.client.request.get
+import io.ktor.client.request.parameter
+import io.ktor.client.request.patch
+import io.ktor.client.request.post
+import io.ktor.client.request.setBody
+import io.ktor.http.ContentType
+import io.ktor.http.contentType
+
+public class MealRemoteDataSource(
+    private val httpClient: HttpClient
+) {
+    public suspend fun fetchMealsByDate(dateIso: String): Result<List<MealDto>> = safeApiCall {
+        httpClient.get("/api/v1/meals") {
+            parameter("date", dateIso)
+        }
+    }
+
+    public suspend fun fetchAllMeals(): Result<List<MealDto>> = safeApiCall {
+        httpClient.get("/api/v1/meals")
+    }
+
+    public suspend fun createMeal(request: CreateMealRequestDto): Result<MealDto> = safeApiCall {
+        httpClient.post("/api/v1/meals") {
+            contentType(ContentType.Application.Json)
+            setBody(request)
+        }
+    }
+
+    public suspend fun patchMeal(
+        serverId: String,
+        request: PatchMealRequestDto
+    ): Result<MealDto> = safeApiCall {
+        httpClient.patch("/api/v1/meals/$serverId") {
+            contentType(ContentType.Application.Json)
+            setBody(request)
+        }
+    }
+
+    public suspend fun fetchHydration(dateIso: String): Result<HydrationDto> = safeApiCall {
+        httpClient.get("/api/v1/hydration") {
+            parameter("date", dateIso)
+        }
+    }
+
+    public suspend fun addHydration(request: AddHydrationRequestDto): Result<HydrationDto> = safeApiCall {
+        httpClient.post("/api/v1/hydration") {
+            contentType(ContentType.Application.Json)
+            setBody(request)
+        }
+    }
+}
+

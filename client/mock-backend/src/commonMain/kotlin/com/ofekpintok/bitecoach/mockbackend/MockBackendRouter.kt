@@ -20,10 +20,19 @@ import kotlinx.serialization.json.booleanOrNull
 import kotlinx.serialization.json.buildJsonObject
 import kotlinx.serialization.json.jsonObject
 import kotlinx.serialization.json.jsonPrimitive
+import kotlinx.datetime.TimeZone
+import kotlinx.datetime.toLocalDateTime
+import kotlinx.serialization.json.JsonArray
+import kotlinx.serialization.json.JsonNull
+import kotlinx.serialization.json.intOrNull
+import kotlinx.serialization.json.longOrNull
 import kotlin.random.Random
+import kotlin.time.ExperimentalTime
+import kotlin.time.Instant
 
 public typealias MockRouteHandler = suspend MockRequestHandleScope.(HttpRequestData) -> HttpResponseData
 
+@OptIn(ExperimentalTime::class)
 public class MockBackendRouter(
     public var chaosConfig: ChaosConfig = ChaosConfig()
 ) {
@@ -44,6 +53,9 @@ public class MockBackendRouter(
     private var rng = Random(chaosConfig.randomSeed)
     private val accountsByEmail = linkedMapOf<String, StoredUserAccount>()
     private var currentUserJson: String = DEFAULT_USER_ME_JSON
+    private val mealsByServerId = linkedMapOf<String, JsonObject>()
+    private val serverIdByClientId = linkedMapOf<String, String>()
+    private val waterByDate = linkedMapOf<String, Int>()
 
     init {
         val seedUser = StoredUserAccount(
@@ -55,6 +67,133 @@ public class MockBackendRouter(
         accountsByEmail[seedUser.email.lowercase()] = seedUser
         registerDefaultAuthRoutes()
         registerDefaultProfileRoutes()
+        registerDefaultMealRoutes()
+        registerDefaultHydrationRoutes()
+    }
+
+    private fun registerDefaultHydrationRoutes() {
+        register(HttpMethod.Get, "/hydration") { request ->
+            val dateParam = request.url.parameters["date"]?.trim().orEmpty()
+            val waterMl = waterByDate[dateParam] ?: 0
+            respondJson(
+                content = buildJsonObject {
+                    put("date", JsonPrimitive(dateParam))
+                    put("waterMl", JsonPrimitive(waterMl))
+                }.toString(),
+                status = HttpStatusCode.OK
+            )
+        }
+
+        register(HttpMethod.Post, "/hydration") { request ->
+            val bodyText = request.body.toByteArray().decodeToString()
+            val payload = Json.parseToJsonElement(bodyText).jsonObject
+            val date = payload["date"]?.jsonPrimitive?.content?.trim().orEmpty()
+            val deltaMl = payload["deltaMl"]?.jsonPrimitive?.intOrNull ?: 250
+            if (date.isBlank()) {
+                return@register respondJson(
+                    content = """{"error":"date is required"}""",
+                    status = HttpStatusCode.BadRequest
+                )
+            }
+            val updated = ((waterByDate[date] ?: 0) + deltaMl).coerceAtLeast(0)
+            waterByDate[date] = updated
+            respondJson(
+                content = buildJsonObject {
+                    put("date", JsonPrimitive(date))
+                    put("waterMl", JsonPrimitive(updated))
+                }.toString(),
+                status = HttpStatusCode.OK
+            )
+        }
+    }
+
+    private fun registerDefaultMealRoutes() {
+        register(HttpMethod.Get, "/meals") { request ->
+            val dateParam = request.url.parameters["date"]?.trim()
+            val matchingMeals = mealsByServerId.values
+                .filter { mealObj ->
+                    if (dateParam.isNullOrBlank()) {
+                        true
+                    } else {
+                        val ts = mealObj["timestampEpochMillis"]?.jsonPrimitive?.longOrNull ?: 0L
+                        val utcDate = Instant.fromEpochMilliseconds(ts)
+                            .toLocalDateTime(TimeZone.UTC).date.toString()
+                        val localDate = Instant.fromEpochMilliseconds(ts)
+                            .toLocalDateTime(TimeZone.currentSystemDefault()).date.toString()
+                        utcDate == dateParam || localDate == dateParam
+                    }
+                }
+                .sortedBy { it["timestampEpochMillis"]?.jsonPrimitive?.longOrNull ?: 0L }
+
+            respondJson(
+                content = JsonArray(matchingMeals).toString(),
+                status = HttpStatusCode.OK
+            )
+        }
+
+        register(HttpMethod.Post, "/meals") { request ->
+            val bodyText = request.body.toByteArray().decodeToString()
+            val payload = Json.parseToJsonElement(bodyText).jsonObject
+            val clientId = payload["clientId"]?.jsonPrimitive?.content?.trim().orEmpty()
+            if (clientId.isBlank()) {
+                return@register respondJson(
+                    content = """{"error":"clientId is required"}""",
+                    status = HttpStatusCode.BadRequest
+                )
+            }
+
+            // Idempotency: return existing meal if clientId was already synced
+            val existingServerId = serverIdByClientId[clientId]
+            if (existingServerId != null) {
+                val existingMeal = mealsByServerId[existingServerId]
+                if (existingMeal != null) {
+                    return@register respondJson(
+                        content = existingMeal.toString(),
+                        status = HttpStatusCode.OK
+                    )
+                }
+            }
+
+            val serverId = "meal_srv_${mealsByServerId.size + 1}"
+            val storedMeal = buildJsonObject {
+                put("serverId", JsonPrimitive(serverId))
+                payload.forEach { (k, v) -> put(k, v) }
+            }
+            mealsByServerId[serverId] = storedMeal
+            serverIdByClientId[clientId] = serverId
+
+            respondJson(
+                content = storedMeal.toString(),
+                status = HttpStatusCode.Created
+            )
+        }
+
+        registerPrefix(HttpMethod.Patch, "/meals/") { request ->
+            val normalizedPath = normalizePath(request.url.encodedPath)
+            val serverId = normalizedPath.removePrefix("/meals/").trim()
+            val existing = mealsByServerId[serverId]
+                ?: return@registerPrefix respondJson(
+                    content = """{"error":"Meal not found: $serverId"}""",
+                    status = HttpStatusCode.NotFound
+                )
+
+            val bodyText = request.body.toByteArray().decodeToString()
+            val payload = Json.parseToJsonElement(bodyText).jsonObject
+            val updated = buildJsonObject {
+                existing.forEach { (k, v) -> put(k, v) }
+                payload["items"]?.let { put("items", it) }
+                payload["totals"]?.let { put("totals", it) }
+                if (payload.containsKey("note")) {
+                    put("note", payload["note"] ?: JsonNull)
+                }
+                payload["source"]?.let { put("source", it) }
+            }
+            mealsByServerId[serverId] = updated
+            respondJson(
+                content = updated.toString(),
+                status = HttpStatusCode.OK
+            )
+        }
     }
 
     private fun registerDefaultAuthRoutes() {

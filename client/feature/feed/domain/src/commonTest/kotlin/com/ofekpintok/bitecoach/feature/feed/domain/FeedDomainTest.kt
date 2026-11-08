@@ -1,0 +1,387 @@
+package com.ofekpintok.bitecoach.feature.feed.domain
+
+import app.cash.turbine.test
+import com.ofekpintok.bitecoach.core.aiparser.MealParser
+import com.ofekpintok.bitecoach.core.aiparser.ParseMealStreamEvent
+import com.ofekpintok.bitecoach.core.aiparser.ParsedMeal
+import com.ofekpintok.bitecoach.core.aiparser.ParsedMealItem
+import com.ofekpintok.bitecoach.core.common.AppException
+import com.ofekpintok.bitecoach.core.common.ClockProvider
+import com.ofekpintok.bitecoach.core.common.IdGenerator
+import com.ofekpintok.bitecoach.core.common.TimeZoneProvider
+import com.ofekpintok.bitecoach.core.model.DailyGoals
+import com.ofekpintok.bitecoach.core.model.HydrationConstants
+import com.ofekpintok.bitecoach.core.model.MacroNutrients
+import com.ofekpintok.bitecoach.core.model.MealSlot
+import com.ofekpintok.bitecoach.feature.profile.api.DailyGoalsProvider
+import kotlinx.coroutines.flow.Flow
+import kotlinx.coroutines.flow.MutableStateFlow
+import kotlinx.coroutines.flow.flowOf
+import kotlinx.coroutines.flow.map
+import kotlinx.coroutines.flow.update
+import kotlinx.coroutines.test.runTest
+import kotlinx.datetime.LocalDate
+import kotlinx.datetime.LocalDateTime
+import kotlinx.datetime.TimeZone
+import kotlinx.datetime.toInstant
+import kotlin.test.Test
+import kotlin.test.assertEquals
+import kotlin.test.assertFalse
+import kotlin.test.assertIs
+import kotlin.test.assertNull
+import kotlin.test.assertTrue
+import kotlin.time.ExperimentalTime
+
+@OptIn(ExperimentalTime::class)
+class FeedDomainTest {
+
+    private val testTimeZone = TimeZone.of("UTC+2")
+
+    @Test
+    fun `RescaleMealItemUseCase scales 360g 190kcal to 180g 95kcal linearly preserves portionDescription and rejects 0g`() {
+        val rescale = RescaleMealItemUseCase()
+        val appleItem = MealItem(
+            id = "item_apple",
+            name = "Medium Apples",
+            emoji = "🍎",
+            portionDescription = "2 medium (360g)",
+            grams = 360,
+            macros = MacroNutrients(
+                calories = 190,
+                proteinGrams = 1.0,
+                carbsGrams = 50.0,
+                fatGrams = 0.6,
+                waterMl = 0
+            )
+        )
+
+        val halfResult = rescale(appleItem, 180)
+        assertTrue(halfResult.isSuccess)
+        val halfItem = halfResult.getOrThrow()
+        assertEquals(180, halfItem.grams)
+        assertEquals("2 medium (360g)", halfItem.portionDescription)
+        assertEquals(95, halfItem.macros.calories)
+        assertEquals(0.5, halfItem.macros.proteinGrams)
+        assertEquals(25.0, halfItem.macros.carbsGrams)
+        assertEquals(0.3, halfItem.macros.fatGrams)
+
+        val restored = rescale(
+            item = halfItem,
+            newGrams = 360,
+            baselineGrams = appleItem.grams,
+            baselineMacros = appleItem.macros
+        ).getOrThrow()
+        assertEquals(190, restored.macros.calories)
+        assertEquals(50.0, restored.macros.carbsGrams)
+
+        val zeroResult = rescale(appleItem, 0)
+        assertIs<AppException.ValidationException>(zeroResult.exceptionOrNull())
+
+        val negativeResult = rescale(appleItem, -50)
+        assertIs<AppException.ValidationException>(negativeResult.exceptionOrNull())
+    }
+
+    @Test
+    fun `ObserveHudUseCase returns null when DailyGoals is null and computes overGoal and glasses when configured`() = runTest {
+        val fakeRepo = FakeMealRepository(testTimeZone)
+        val goalsFlow = MutableStateFlow<DailyGoals?>(null)
+        val goalsProvider = object : DailyGoalsProvider {
+            override fun observeDailyGoals(): Flow<DailyGoals?> = goalsFlow
+            override fun observeGoalsConfigured(): Flow<Boolean> = goalsFlow.map { it != null }
+            override suspend fun clearProfileCache() {
+                goalsFlow.value = null
+            }
+        }
+        val observeHud = ObserveHudUseCase(fakeRepo, goalsProvider)
+
+        val date = LocalDate(2026, 5, 6)
+        val mealTs = LocalDateTime(2026, 5, 6, 12, 0, 0).toInstant(testTimeZone).toEpochMilliseconds()
+
+        fakeRepo.saveOptimisticMeal(
+            Meal(
+                clientId = "m1",
+                timestampEpochMillis = mealTs,
+                rawInput = "Big meal + water",
+                openingText = "Logged!",
+                items = emptyList(),
+                totals = MacroNutrients(
+                    calories = 2000, // Over 1850 goal
+                    proteinGrams = 70.0, // 50% of 140g
+                    carbsGrams = 250.0, // Over 200g goal
+                    fatGrams = 25.0, // 50% of 50g
+                    waterMl = 1250 // 5 glasses out of 8
+                ),
+                coachTip = "Tip"
+            )
+        )
+
+        observeHud(date).test {
+            assertNull(awaitItem())
+
+            goalsFlow.value = DailyGoals(
+                calories = 1850,
+                proteinGrams = 140.0,
+                carbsGrams = 200.0,
+                fatGrams = 50.0,
+                waterMl = 2000 // 8 glasses
+            )
+
+            val hud = awaitItem()!!
+            assertEquals(2000, hud.caloriesConsumed)
+            assertEquals(1850, hud.calorieGoal)
+            assertEquals(-150, hud.caloriesRemaining)
+            assertTrue(hud.isCaloriesOverGoal)
+
+            assertEquals(70.0, hud.protein.consumed)
+            assertFalse(hud.protein.isOverGoal)
+
+            assertEquals(250.0, hud.carbs.consumed)
+            assertTrue(hud.carbs.isOverGoal)
+
+            assertEquals(5.0, hud.hydration.glassesConsumed)
+            assertEquals(8, hud.hydration.glassGoal)
+            assertFalse(hud.hydration.isOverGoal)
+
+            cancelAndIgnoreRemainingEvents()
+        }
+    }
+
+    @Test
+    fun `ParseAndLogMealUseCase rejects blank input propagates parser errors with nothing saved and saves once on success`() = runTest {
+        val fakeRepo = FakeMealRepository(testTimeZone)
+        val fakeParser = FakeTestMealParser()
+        var idSeq = 0
+        val useCase = ParseAndLogMealUseCase(
+            mealParser = fakeParser,
+            mealRepository = fakeRepo,
+            idGenerator = IdGenerator { "gen_${++idSeq}" },
+            clockProvider = ClockProvider { 1778052720000L }
+        )
+
+        // 1. Blank input -> no parser call, nothing saved
+        val blankResult = useCase("   ")
+        assertIs<AppException.ValidationException>(blankResult.exceptionOrNull())
+        assertEquals(0, fakeParser.callCount)
+        assertEquals(0, fakeRepo.saveCallCount)
+
+        // 2. Hallucination error -> typed failure, nothing saved, activeParseSession is Error
+        fakeParser.nextResult = Result.failure(AppException.HallucinationException("Macro mismatch"))
+        val hallucinationResult = useCase("mystery food")
+        assertIs<AppException.HallucinationException>(hallucinationResult.exceptionOrNull())
+        assertIs<ActiveParseSession.Error>(useCase.activeParseSession.value)
+        assertEquals(1, fakeParser.callCount)
+        assertEquals(0, fakeRepo.saveCallCount)
+
+        // 3. Network error -> typed failure, nothing saved
+        fakeParser.nextResult = Result.failure(AppException.NetworkException("Offline", 503))
+        val networkResult = useCase("2 apples")
+        assertIs<AppException.NetworkException>(networkResult.exceptionOrNull())
+        assertEquals(2, fakeParser.callCount)
+        assertEquals(0, fakeRepo.saveCallCount)
+
+        // 4. Success -> exactly one save and activeParseSession resets to Idle
+        fakeParser.nextResult = Result.success(
+            ParsedMeal(
+                openingText = "Great snack!",
+                items = listOf(
+                    ParsedMealItem(
+                        name = "Medium Apples",
+                        emoji = "🍎",
+                        portionDescription = "2 units (360g)",
+                        grams = 360,
+                        macros = MacroNutrients(190, 1.0, 50.0, 0.6, 0)
+                    )
+                ),
+                totals = MacroNutrients(190, 1.0, 50.0, 0.6, 0),
+                coachTip = "Apples are rich in soluble fiber."
+            )
+        )
+        val successResult = useCase("  2 apples  ")
+        assertTrue(successResult.isSuccess)
+        assertEquals(ActiveParseSession.Idle, useCase.activeParseSession.value)
+        assertEquals(3, fakeParser.callCount)
+        assertEquals(1, fakeRepo.saveCallCount)
+
+        val savedMeal = successResult.getOrThrow()
+        assertEquals("2 apples", savedMeal.rawInput)
+        assertEquals(360, savedMeal.items.single().grams)
+        assertEquals(190, savedMeal.items.single().macros.calories)
+    }
+
+    @Test
+    fun `GroupMealsBySlotUseCase groups meals chronologically into MealSlot buckets`() {
+        val groupUseCase = GroupMealsBySlotUseCase(TimeZoneProvider { testTimeZone })
+
+        val breakfastTs = LocalDateTime(2026, 5, 6, 8, 32, 0).toInstant(testTimeZone).toEpochMilliseconds()
+        val lunchTs = LocalDateTime(2026, 5, 6, 12, 45, 0).toInstant(testTimeZone).toEpochMilliseconds()
+        val dinnerTs = LocalDateTime(2026, 5, 6, 19, 15, 0).toInstant(testTimeZone).toEpochMilliseconds()
+
+        val meals = listOf(
+            emptyMeal("m_dinner", dinnerTs),
+            emptyMeal("m_breakfast", breakfastTs),
+            emptyMeal("m_lunch", lunchTs)
+        )
+
+        val slotted = groupUseCase(meals)
+        assertEquals(3, slotted.size)
+        assertEquals(MealSlot.BREAKFAST, slotted[0].slot)
+        assertEquals("m_breakfast", slotted[0].meals.single().clientId)
+        assertEquals(MealSlot.LUNCH, slotted[1].slot)
+        assertEquals("m_lunch", slotted[1].meals.single().clientId)
+        assertEquals(MealSlot.DINNER, slotted[2].slot)
+        assertEquals("m_dinner", slotted[2].meals.single().clientId)
+    }
+
+    @Test
+    fun `AddMealNoteUseCase trims whitespace enforces max length and clears on blank`() = runTest {
+        val fakeRepo = FakeMealRepository(testTimeZone)
+        val meal = emptyMeal("m_note", 1778052720000L)
+        fakeRepo.saveOptimisticMeal(meal)
+
+        val addNote = AddMealNoteUseCase(fakeRepo)
+
+        val saved = addNote("m_note", "  Felt great after this meal!  ").getOrThrow()
+        assertEquals("Felt great after this meal!", saved.note)
+
+        val cleared = addNote("m_note", "   ").getOrThrow()
+        assertNull(cleared.note)
+
+        val tooLong = "a".repeat(AddMealNoteUseCase.MAX_NOTE_LENGTH + 1)
+        val tooLongResult = addNote("m_note", tooLong)
+        assertIs<AppException.ValidationException>(tooLongResult.exceptionOrNull())
+    }
+
+    @Test
+    fun `read-only date refuses mutations across ParseAndLog UpdatePortions AddNote and AddWaterGlass`() = runTest {
+        val fakeRepo = FakeMealRepository(testTimeZone)
+        val fakeParser = FakeTestMealParser()
+        val parseUseCase = ParseAndLogMealUseCase(
+            mealParser = fakeParser,
+            mealRepository = fakeRepo,
+            idGenerator = IdGenerator { "id" },
+            clockProvider = ClockProvider { 1000L }
+        )
+        val updatePortionsUseCase = UpdateMealPortionsUseCase(fakeRepo)
+        val addNoteUseCase = AddMealNoteUseCase(fakeRepo)
+        val addWaterUseCase = AddWaterGlassUseCase(
+            hydrationRepository = object : HydrationRepository {
+                override fun observeWaterIntakeMl(date: LocalDate): Flow<Int> = flowOf(0)
+                override suspend fun addGlass(date: LocalDate?): Result<Int> =
+                    error("Should not be called in read-only mode")
+                override suspend fun clearLocalHydration() {}
+            }
+        )
+
+        assertIs<AppException.ValidationException>(
+            parseUseCase("2 eggs", isReadOnly = true).exceptionOrNull()
+        )
+        assertEquals(0, fakeParser.callCount)
+        assertEquals(0, fakeRepo.saveCallCount)
+
+        assertIs<AppException.ValidationException>(
+            updatePortionsUseCase("m1", mapOf("i1" to 200), isReadOnly = true).exceptionOrNull()
+        )
+        assertIs<AppException.ValidationException>(
+            addNoteUseCase("m1", "new note", isReadOnly = true).exceptionOrNull()
+        )
+        assertIs<AppException.ValidationException>(
+            addWaterUseCase(isReadOnly = true).exceptionOrNull()
+        )
+    }
+
+    private fun emptyMeal(clientId: String, timestampEpochMillis: Long): Meal = Meal(
+        clientId = clientId,
+        timestampEpochMillis = timestampEpochMillis,
+        rawInput = "Meal $clientId",
+        openingText = "Opening",
+        items = emptyList(),
+        totals = MacroNutrients(300, 20.0, 30.0, 10.0, HydrationConstants.WATER_GLASS_ML),
+        coachTip = "Tip"
+    )
+
+    private class FakeTestMealParser : MealParser {
+        var callCount: Int = 0
+        var nextResult: Result<ParsedMeal> = Result.failure(
+            AppException.UnknownException("Unconfigured")
+        )
+
+        override suspend fun parseMeal(rawText: String): Result<ParsedMeal> {
+            callCount++
+            return nextResult
+        }
+
+        override fun parseMealStream(rawText: String): Flow<ParseMealStreamEvent> {
+            callCount++
+            return nextResult.fold(
+                onSuccess = { flowOf(ParseMealStreamEvent.Completed(it)) },
+                onFailure = {
+                    val appEx = it as? AppException ?: AppException.UnknownException(it.message ?: "Error", it)
+                    flowOf(ParseMealStreamEvent.Failed(appEx))
+                }
+            )
+        }
+    }
+
+    private class FakeMealRepository(
+        private val timeZone: TimeZone
+    ) : MealRepository {
+        private val mealsState = MutableStateFlow<Map<String, Meal>>(emptyMap())
+        var saveCallCount: Int = 0
+
+        override fun observeDailyLog(date: LocalDate): Flow<DailyLog> =
+            mealsState.map { map ->
+                val dayMeals = map.values.filter {
+                    LocalDateUtils.epochMillisToLocalDate(it.timestampEpochMillis, timeZone) == date
+                }
+                val totals = dayMeals.fold(MacroNutrients.ZERO) { acc, m -> acc + m.totals }
+                DailyLog(date = date, meals = dayMeals, totals = totals)
+            }
+
+        override suspend fun refresh(date: LocalDate): Result<Unit> = Result.success(Unit)
+
+        override suspend fun saveOptimisticMeal(meal: Meal): Result<Meal> {
+            saveCallCount++
+            val saved = meal.copy(syncStatus = SyncStatus.SYNCED, serverId = "srv_${meal.clientId}")
+            mealsState.update { it + (saved.clientId to saved) }
+            return Result.success(saved)
+        }
+
+        override suspend fun updateMealPortions(
+            clientId: String,
+            updatedItems: List<MealItem>,
+            updatedTotals: MacroNutrients
+        ): Result<Meal> {
+            val existing = mealsState.value[clientId]
+                ?: return Result.failure(AppException.ValidationException("Not found"))
+            val updated = existing.copy(
+                items = updatedItems,
+                totals = updatedTotals,
+                source = MealSource.MANUAL_EDITED
+            )
+            mealsState.update { it + (clientId to updated) }
+            return Result.success(updated)
+        }
+
+        override suspend fun updateMealNote(clientId: String, note: String?): Result<Meal> {
+            val existing = mealsState.value[clientId]
+                ?: return Result.failure(AppException.ValidationException("Not found"))
+            val updated = existing.copy(note = note, source = MealSource.MANUAL_EDITED)
+            mealsState.update { it + (clientId to updated) }
+            return Result.success(updated)
+        }
+
+        override suspend fun syncPendingMeal(clientId: String): Result<Meal> {
+            val existing = mealsState.value[clientId]
+                ?: return Result.failure(AppException.ValidationException("Not found"))
+            val synced = existing.copy(syncStatus = SyncStatus.SYNCED)
+            mealsState.update { it + (clientId to synced) }
+            return Result.success(synced)
+        }
+
+        override suspend fun getMealByClientId(clientId: String): Meal? = mealsState.value[clientId]
+
+        override suspend fun clearLocalMeals() {
+            mealsState.value = emptyMap()
+        }
+    }
+}
