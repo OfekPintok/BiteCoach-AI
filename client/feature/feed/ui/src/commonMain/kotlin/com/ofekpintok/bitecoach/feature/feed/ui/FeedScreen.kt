@@ -1,9 +1,14 @@
 package com.ofekpintok.bitecoach.feature.feed.ui
 
+import androidx.compose.animation.core.animateFloat
+import androidx.compose.animation.core.infiniteRepeatable
+import androidx.compose.animation.core.LinearEasing
+import androidx.compose.animation.core.RepeatMode
+import androidx.compose.animation.core.tween
+import androidx.compose.animation.core.rememberInfiniteTransition
 import androidx.compose.foundation.BorderStroke
 import androidx.compose.foundation.Canvas
 import androidx.compose.foundation.background
-import androidx.compose.foundation.border
 import androidx.compose.foundation.clickable
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
@@ -193,9 +198,9 @@ public fun FeedRoute(
                     snackbarHostState.showSnackbar(effect.message)
                 }
                 FeedEffect.ScrollToBottom -> {
-                    val totalItems = uiState.timeline.size
-                    if (totalItems > 0) {
-                        listState.animateScrollToItem(totalItems - 1)
+                    val targetIndex = if (uiState.showEmptyState) 1 else uiState.timeline.size
+                    if (targetIndex > 0) {
+                        listState.animateScrollToItem(targetIndex)
                     }
                 }
             }
@@ -204,7 +209,10 @@ public fun FeedRoute(
 
     LaunchedEffect(uiState.isSending, uiState.timeline.size) {
         if (uiState.isSending && uiState.timeline.isNotEmpty()) {
-            listState.animateScrollToItem(uiState.timeline.size - 1)
+            val targetIndex = uiState.timeline.size
+            if (targetIndex > 0) {
+                listState.animateScrollToItem(targetIndex)
+            }
         }
     }
 
@@ -1344,6 +1352,17 @@ private fun ParsingInFlightCard(
 private fun ParsingShimmerSkeleton(
     modifier: Modifier = Modifier
 ) {
+    val transition = androidx.compose.animation.core.rememberInfiniteTransition(label = "sharedShimmerTransition")
+    val translateAnim by transition.animateFloat(
+        initialValue = 0f,
+        targetValue = 1000f,
+        animationSpec = androidx.compose.animation.core.infiniteRepeatable(
+            animation = androidx.compose.animation.core.tween(1200, easing = androidx.compose.animation.core.LinearEasing),
+            repeatMode = androidx.compose.animation.core.RepeatMode.Restart
+        ),
+        label = "sharedShimmerTranslate"
+    )
+
     Column(
         modifier = modifier.fillMaxWidth(),
         verticalArrangement = Arrangement.spacedBy(10.dp)
@@ -1359,8 +1378,8 @@ private fun ParsingShimmerSkeleton(
                 modifier = Modifier.padding(horizontal = 14.dp, vertical = 10.dp),
                 verticalArrangement = Arrangement.spacedBy(6.dp)
             ) {
-                ShimmerBox(modifier = Modifier.fillMaxWidth(0.9f).height(14.dp))
-                ShimmerBox(modifier = Modifier.fillMaxWidth(0.6f).height(14.dp))
+                ShimmerBox(modifier = Modifier.fillMaxWidth(0.9f).height(14.dp), sharedTranslateAnim = translateAnim)
+                ShimmerBox(modifier = Modifier.fillMaxWidth(0.6f).height(14.dp), sharedTranslateAnim = translateAnim)
             }
         }
 
@@ -1374,19 +1393,21 @@ private fun ParsingShimmerSkeleton(
             ) {
                 ShimmerBox(
                     modifier = Modifier.size(40.dp),
-                    shape = CircleShape
+                    shape = CircleShape,
+                    sharedTranslateAnim = translateAnim
                 )
                 Spacer(modifier = Modifier.width(12.dp))
                 Column(
                     modifier = Modifier.weight(1f),
                     verticalArrangement = Arrangement.spacedBy(6.dp)
                 ) {
-                    ShimmerBox(modifier = Modifier.fillMaxWidth(0.6f).height(14.dp))
-                    ShimmerBox(modifier = Modifier.fillMaxWidth(0.4f).height(12.dp))
+                    ShimmerBox(modifier = Modifier.fillMaxWidth(0.6f).height(14.dp), sharedTranslateAnim = translateAnim)
+                    ShimmerBox(modifier = Modifier.fillMaxWidth(0.4f).height(12.dp), sharedTranslateAnim = translateAnim)
                 }
                 ShimmerBox(
                     modifier = Modifier.width(60.dp).height(24.dp),
-                    shape = RoundedCornerShape(999.dp)
+                    shape = RoundedCornerShape(999.dp),
+                    sharedTranslateAnim = translateAnim
                 )
             }
             Spacer(modifier = Modifier.height(12.dp))
@@ -1397,7 +1418,8 @@ private fun ParsingShimmerSkeleton(
                 repeat(4) {
                     ShimmerBox(
                         modifier = Modifier.weight(1f).height(20.dp),
-                        shape = RoundedCornerShape(6.dp)
+                        shape = RoundedCornerShape(6.dp),
+                        sharedTranslateAnim = translateAnim
                     )
                 }
             }
@@ -1417,13 +1439,14 @@ private fun ParsingShimmerSkeleton(
                 Row(verticalAlignment = Alignment.CenterVertically) {
                     ShimmerBox(
                         modifier = Modifier.size(16.dp),
-                        shape = CircleShape
+                        shape = CircleShape,
+                        sharedTranslateAnim = translateAnim
                     )
                     Spacer(modifier = Modifier.width(6.dp))
-                    ShimmerBox(modifier = Modifier.width(80.dp).height(10.dp))
+                    ShimmerBox(modifier = Modifier.width(80.dp).height(10.dp), sharedTranslateAnim = translateAnim)
                 }
-                ShimmerBox(modifier = Modifier.fillMaxWidth(0.95f).height(12.dp))
-                ShimmerBox(modifier = Modifier.fillMaxWidth(0.7f).height(12.dp))
+                ShimmerBox(modifier = Modifier.fillMaxWidth(0.95f).height(12.dp), sharedTranslateAnim = translateAnim)
+                ShimmerBox(modifier = Modifier.fillMaxWidth(0.7f).height(12.dp), sharedTranslateAnim = translateAnim)
             }
         }
     }
