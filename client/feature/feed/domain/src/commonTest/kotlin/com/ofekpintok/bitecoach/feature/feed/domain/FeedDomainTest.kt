@@ -14,6 +14,7 @@ import com.ofekpintok.bitecoach.core.model.HydrationConstants
 import com.ofekpintok.bitecoach.core.model.MacroNutrients
 import com.ofekpintok.bitecoach.core.model.MealSlot
 import com.ofekpintok.bitecoach.feature.profile.api.DailyGoalsProvider
+import kotlinx.coroutines.async
 import kotlinx.coroutines.flow.Flow
 import kotlinx.coroutines.flow.MutableStateFlow
 import kotlinx.coroutines.flow.flowOf
@@ -287,6 +288,71 @@ class FeedDomainTest {
         assertIs<AppException.ValidationException>(
             addWaterUseCase(isReadOnly = true).exceptionOrNull()
         )
+    }
+
+    @Test
+    fun `concurrent ParseAndLogMealUseCase calls are serialized and do not clobber activeParseSession`() = runTest {
+        val fakeRepo = FakeMealRepository(testTimeZone)
+        val gate1 = kotlinx.coroutines.CompletableDeferred<ParsedMeal>()
+        var callNum = 0
+        val gatedParser = object : MealParser {
+            override suspend fun parseMeal(rawText: String): Result<ParsedMeal> =
+                Result.failure(AppException.UnknownException("Unused"))
+
+            override fun parseMealStream(rawText: String): Flow<ParseMealStreamEvent> = kotlinx.coroutines.flow.flow {
+                callNum++
+                emit(ParseMealStreamEvent.Status("Analyzing $rawText..."))
+                if (callNum == 1) {
+                    val meal = gate1.await()
+                    emit(ParseMealStreamEvent.Completed(meal))
+                } else {
+                    emit(
+                        ParseMealStreamEvent.Completed(
+                            ParsedMeal(
+                                openingText = "Second",
+                                items = emptyList(),
+                                totals = MacroNutrients(200, 10.0, 20.0, 5.0, 0),
+                                coachTip = "Tip 2"
+                            )
+                        )
+                    )
+                }
+            }
+        }
+
+        var idSeq = 0
+        val useCase = ParseAndLogMealUseCase(
+            mealParser = gatedParser,
+            mealRepository = fakeRepo,
+            idGenerator = IdGenerator { "id_${++idSeq}" },
+            clockProvider = ClockProvider { 1000L }
+        )
+
+        val job1 = kotlinx.coroutines.CoroutineScope(coroutineContext).let {
+            async { useCase("First meal") }
+        }
+        kotlinx.coroutines.delay(10L)
+        val job2 = async { useCase("Second meal") }
+        kotlinx.coroutines.delay(10L)
+
+        // While job1 is awaiting gate1, job2 must wait on the mutex and not overwrite activeParseSession
+        val activeWhileFirstInFlight = useCase.activeParseSession.value
+        assertIs<ActiveParseSession.Parsing>(activeWhileFirstInFlight)
+        assertEquals("First meal", activeWhileFirstInFlight.rawInput)
+
+        gate1.complete(
+            ParsedMeal(
+                openingText = "First",
+                items = emptyList(),
+                totals = MacroNutrients(100, 5.0, 10.0, 2.0, 0),
+                coachTip = "Tip 1"
+            )
+        )
+
+        assertTrue(job1.await().isSuccess)
+        assertTrue(job2.await().isSuccess)
+        assertEquals(ActiveParseSession.Idle, useCase.activeParseSession.value)
+        assertEquals(2, fakeRepo.saveCallCount)
     }
 
     private fun emptyMeal(clientId: String, timestampEpochMillis: Long): Meal = Meal(

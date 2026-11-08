@@ -349,6 +349,94 @@ class MealRepositoryTest {
         assertEquals("2 medium eggs", summary.lastMealPreview)
     }
 
+    @Test
+    fun `concurrent HydrationRepository addGlass calls never clobber newer local water intake when older response finishes later`() = runTest {
+        val router = MockBackendRouter()
+        var callIndex = 0
+        router.register(HttpMethod.Post, "/hydration/add") {
+            callIndex++
+            if (callIndex == 1) {
+                // First request is slow and returns stale 250ml
+                delay(80L)
+                respondJson("""{"date":"2026-05-06","waterMl":250}""", HttpStatusCode.OK)
+            } else {
+                // Second request finishes quickly and returns 250ml (or lower than local 500ml)
+                delay(10L)
+                respondJson("""{"date":"2026-05-06","waterMl":250}""", HttpStatusCode.OK)
+            }
+        }
+
+        val dao = InMemoryMealDao()
+        val localDataSource = MealLocalDataSource(dao)
+        val httpClient = HttpClientFactory.create(
+            engine = router.createEngine(),
+            tokenProvider = SessionTokenProvider { "test-jwt" }
+        )
+        val hydrationRepository = HydrationRepositoryImpl(
+            localDataSource = localDataSource,
+            remoteDataSource = MealRemoteDataSource(httpClient),
+            clockProvider = ClockProvider {
+                LocalDateTime(2026, 5, 6, 14, 30, 0).toInstant(testTimeZone).toEpochMilliseconds()
+            },
+            timeZoneProvider = TimeZoneProvider { testTimeZone }
+        )
+
+        val tap1 = async { hydrationRepository.addGlass(LocalDate(2026, 5, 6)) }
+        delay(5L)
+        val tap2 = async { hydrationRepository.addGlass(LocalDate(2026, 5, 6)) }
+
+        tap2.await().getOrThrow()
+        tap1.await().getOrThrow()
+
+        val finalWaterMl = localDataSource.getWaterIntakeMl("2026-05-06")
+        assertEquals(HydrationConstants.WATER_GLASS_ML * 2, finalWaterMl)
+    }
+
+    @Test
+    fun `stale refresh response started before a local edit and PATCH does not overwrite the newer synced meal`() = runTest {
+        val router = MockBackendRouter()
+        val dao = InMemoryMealDao()
+        val repository = createRepository(router = router, dao = dao, timeZone = testTimeZone)
+
+        val ts = LocalDateTime(2026, 5, 6, 12, 0, 0).toInstant(testTimeZone).toEpochMilliseconds()
+        val initialMeal = repository.saveOptimisticMeal(
+            sampleMeal(clientId = "c_stale_refresh", timestampEpochMillis = ts)
+        ).getOrThrow()
+        assertEquals(140, initialMeal.totals.calories)
+
+        // Intercept GET /meals so it captures the old 140 kcal snapshot and delays 80ms
+        router.register(HttpMethod.Get, "/meals") {
+            delay(80L)
+            respondJson(
+                """[{"serverId":"${initialMeal.serverId}","clientId":"c_stale_refresh","timestampEpochMillis":$ts,"rawInput":"2 medium eggs","openingText":"Opening","items":[{"id":"item_c_stale_refresh_1","name":"Medium Eggs","emoji":"🥚","portionDescription":"2 units (100g)","grams":100,"macros":{"calories":140,"proteinGrams":12.0,"carbsGrams":1.0,"fatGrams":10.0,"waterMl":0}}],"totals":{"calories":140,"proteinGrams":12.0,"carbsGrams":1.0,"fatGrams":10.0,"waterMl":0},"coachTip":"Tip","note":null,"source":"AI"}]""",
+                HttpStatusCode.OK
+            )
+        }
+
+        val refreshDeferred = async {
+            repository.refresh(LocalDate(2026, 5, 6))
+        }
+
+        // While GET /meals is in-flight, user edits meal to 280 kcal and PATCH succeeds immediately
+        delay(15L)
+        val doubledItems = initialMeal.items.map { it.copy(grams = 200, macros = it.macros.scale(2.0)) }
+        val doubledTotals = initialMeal.totals.scale(2.0)
+        val patched = repository.updateMealPortions(
+            clientId = "c_stale_refresh",
+            updatedItems = doubledItems,
+            updatedTotals = doubledTotals
+        ).getOrThrow()
+        assertEquals(SyncStatus.SYNCED, patched.syncStatus)
+        assertEquals(280, patched.totals.calories)
+
+        // Now let the slow GET /meals from t=0 complete
+        refreshDeferred.await().getOrThrow()
+
+        val afterRefresh = repository.getMealByClientId("c_stale_refresh")!!
+        assertEquals(280, afterRefresh.totals.calories)
+        assertEquals(200, afterRefresh.items.single().grams)
+    }
+
     private fun createRepository(
         router: MockBackendRouter,
         dao: com.ofekpintok.bitecoach.core.database.MealDao,

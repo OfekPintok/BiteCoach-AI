@@ -157,6 +157,9 @@ import org.koin.compose.viewmodel.koinViewModel
 import org.koin.core.parameter.parametersOf
 import kotlin.math.roundToInt
 
+import androidx.compose.runtime.rememberCoroutineScope
+import kotlinx.coroutines.launch
+
 private val StitchDarkEmerald = Color(0xFF065F46)
 private val StitchCarbsRed = Color(0xFFDC2626)
 private val StitchFatEmerald = Color(0xFF047857)
@@ -170,7 +173,7 @@ private val StitchLoggedPillBorder = Color(0xFFDCFCE7)
 public fun FeedRoute(
     dateIso: String? = null,
     modifier: Modifier = Modifier,
-    quickSuggestionsSlot: (@Composable () -> Unit)? = null,
+    quickSuggestionsSlot: (@Composable (onShowMessage: (String) -> Unit) -> Unit)? = null,
     emptyStateSuggestionsSlot: (@Composable () -> Unit)? = null,
     viewModel: FeedViewModel = koinViewModel(
         key = dateIso ?: "today_feed",
@@ -179,6 +182,7 @@ public fun FeedRoute(
 ) {
     val uiState by viewModel.uiState.collectAsStateWithLifecycle()
     val snackbarHostState = remember { SnackbarHostState() }
+    val coroutineScope = rememberCoroutineScope()
     val listState = rememberLazyListState()
 
     LaunchedEffect(viewModel) {
@@ -202,7 +206,15 @@ public fun FeedRoute(
             state = uiState,
             onAction = viewModel::onAction,
             listState = listState,
-            quickSuggestionsSlot = quickSuggestionsSlot,
+            quickSuggestionsSlot = quickSuggestionsSlot?.let { slot ->
+                {
+                    slot { message ->
+                        coroutineScope.launch {
+                            snackbarHostState.showSnackbar(message)
+                        }
+                    }
+                }
+            },
             emptyStateSuggestionsSlot = emptyStateSuggestionsSlot,
             modifier = Modifier.fillMaxSize()
         )

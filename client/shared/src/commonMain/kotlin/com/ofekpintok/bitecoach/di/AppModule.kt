@@ -19,6 +19,9 @@ import com.ofekpintok.bitecoach.feature.onboarding.presentation.di.onboardingPre
 import com.ofekpintok.bitecoach.feature.profile.api.DailyGoalsProvider
 import com.ofekpintok.bitecoach.feature.profile.data.di.profileDataModule
 import com.ofekpintok.bitecoach.feature.profile.presentation.di.profilePresentationModule
+import com.ofekpintok.bitecoach.feature.suggestions.data.di.suggestionsDataModule
+import com.ofekpintok.bitecoach.feature.suggestions.presentation.di.suggestionsPresentationModule
+import com.ofekpintok.bitecoach.feature.suggestions.ui.di.suggestionsUiModule
 import com.ofekpintok.bitecoach.navigation.AppStartResolver
 import org.koin.core.module.Module
 import org.koin.dsl.module
@@ -60,6 +63,9 @@ public fun sharedCoreModules(
     profilePresentationModule,
     feedDataModule,
     feedPresentationModule,
+    suggestionsDataModule,
+    suggestionsPresentationModule,
+    suggestionsUiModule,
     appStartModule,
 ) + extraModules
 

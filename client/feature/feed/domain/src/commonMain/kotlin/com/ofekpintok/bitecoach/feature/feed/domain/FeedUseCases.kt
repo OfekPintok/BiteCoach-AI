@@ -20,6 +20,8 @@ import kotlinx.coroutines.flow.asStateFlow
 import kotlinx.coroutines.flow.combine
 import kotlinx.coroutines.flow.flow
 import kotlinx.coroutines.flow.receiveAsFlow
+import kotlinx.coroutines.sync.Mutex
+import kotlinx.coroutines.sync.withLock
 import kotlinx.datetime.LocalDate
 
 public class ObserveDailyLogUseCase(
@@ -97,6 +99,7 @@ public class ParseAndLogMealUseCase(
     private val idGenerator: IdGenerator,
     private val clockProvider: ClockProvider
 ) {
+    private val parseMutex = Mutex()
     private val _activeParseSession = MutableStateFlow<ActiveParseSession>(ActiveParseSession.Idle)
     public val activeParseSession: StateFlow<ActiveParseSession> = _activeParseSession.asStateFlow()
 
@@ -165,45 +168,47 @@ public class ParseAndLogMealUseCase(
             return@flow
         }
 
-        _activeParseSession.value = ActiveParseSession.Parsing(
-            rawInput = trimmed,
-            statusMessage = "Analyzing meal..."
-        )
+        parseMutex.withLock {
+            _activeParseSession.value = ActiveParseSession.Parsing(
+                rawInput = trimmed,
+                statusMessage = "Analyzing meal..."
+            )
 
-        mealParser.parseMealStream(trimmed).collect { event ->
-            when (event) {
-                is ParseMealStreamEvent.Status -> {
-                    _activeParseSession.value = ActiveParseSession.Parsing(
-                        rawInput = trimmed,
-                        statusMessage = event.message
-                    )
-                    emit(ParseAndLogEvent.Status(event.message))
-                }
-                is ParseMealStreamEvent.Failed -> {
-                    _activeParseSession.value = ActiveParseSession.Error(
-                        rawInput = trimmed,
-                        errorMessage = event.exception.message ?: "Unable to analyze meal."
-                    )
-                    emit(ParseAndLogEvent.Failed(event.exception))
-                }
-                is ParseMealStreamEvent.Completed -> {
-                    val meal = buildOptimisticMeal(rawInput = trimmed, parsedMeal = event.meal)
-                    mealRepository.saveOptimisticMeal(meal).fold(
-                        onSuccess = { saved ->
-                            _activeParseSession.value = ActiveParseSession.Idle
-                            _loggedMeals.trySend(saved)
-                            emit(ParseAndLogEvent.Logged(saved))
-                        },
-                        onFailure = { err ->
-                            val appEx = err as? AppException
-                                ?: AppException.UnknownException(err.message ?: "Failed to save meal", err)
-                            _activeParseSession.value = ActiveParseSession.Error(
-                                rawInput = trimmed,
-                                errorMessage = appEx.message ?: "Failed to save meal"
-                            )
-                            emit(ParseAndLogEvent.Failed(appEx))
-                        }
-                    )
+            mealParser.parseMealStream(trimmed).collect { event ->
+                when (event) {
+                    is ParseMealStreamEvent.Status -> {
+                        _activeParseSession.value = ActiveParseSession.Parsing(
+                            rawInput = trimmed,
+                            statusMessage = event.message
+                        )
+                        emit(ParseAndLogEvent.Status(event.message))
+                    }
+                    is ParseMealStreamEvent.Failed -> {
+                        _activeParseSession.value = ActiveParseSession.Error(
+                            rawInput = trimmed,
+                            errorMessage = event.exception.message ?: "Unable to analyze meal."
+                        )
+                        emit(ParseAndLogEvent.Failed(event.exception))
+                    }
+                    is ParseMealStreamEvent.Completed -> {
+                        val meal = buildOptimisticMeal(rawInput = trimmed, parsedMeal = event.meal)
+                        mealRepository.saveOptimisticMeal(meal).fold(
+                            onSuccess = { saved ->
+                                _activeParseSession.value = ActiveParseSession.Idle
+                                _loggedMeals.trySend(saved)
+                                emit(ParseAndLogEvent.Logged(saved))
+                            },
+                            onFailure = { err ->
+                                val appEx = err as? AppException
+                                    ?: AppException.UnknownException(err.message ?: "Failed to save meal", err)
+                                _activeParseSession.value = ActiveParseSession.Error(
+                                    rawInput = trimmed,
+                                    errorMessage = appEx.message ?: "Failed to save meal"
+                                )
+                                emit(ParseAndLogEvent.Failed(appEx))
+                            }
+                        )
+                    }
                 }
             }
         }

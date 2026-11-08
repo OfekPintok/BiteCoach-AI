@@ -76,10 +76,17 @@ public class MealLocalDataSource(
             currentEntity.copy(syncStatus = SyncStatus.FAILED.name)
         }?.toDomain()
 
-    public suspend fun mergeRemoteMeals(remoteMeals: List<Meal>) {
+    public suspend fun getLocalRevisionsByClientId(): Map<String, Long> =
+        mealDao.getAllMeals().associate { it.clientId to it.localRevision }
+
+    public suspend fun mergeRemoteMeals(
+        remoteMeals: List<Meal>,
+        revisionsAtFetchStart: Map<String, Long> = emptyMap()
+    ) {
         if (remoteMeals.isEmpty()) return
         mealDao.mergeRemoteMeals(
-            remoteMeals.map { it.copy(syncStatus = SyncStatus.SYNCED).toEntity() }
+            remoteMeals = remoteMeals.map { it.copy(syncStatus = SyncStatus.SYNCED).toEntity() },
+            maxRevisionByClientId = revisionsAtFetchStart
         )
     }
 
@@ -99,6 +106,9 @@ public class MealLocalDataSource(
 
     public suspend fun addWaterIntakeMl(dateIso: String, deltaMl: Int): Int =
         mealDao.addWaterIntakeMl(dateIso, deltaMl)
+
+    public suspend fun mergeRemoteWaterIntakeMl(dateIso: String, remoteWaterMl: Int): Int =
+        mealDao.mergeRemoteWaterIntakeMl(dateIso, remoteWaterMl)
 
     public suspend fun clearWaterIntake() {
         mealDao.clearWaterIntake()

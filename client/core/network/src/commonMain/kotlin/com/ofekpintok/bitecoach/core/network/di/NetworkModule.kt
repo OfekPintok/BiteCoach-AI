@@ -10,11 +10,10 @@ import org.koin.dsl.module
 
 public val networkModule: Module = module {
     single<Json> { HttpClientFactory.defaultJson }
-    single<SessionTokenProvider> { DevSessionTokenProvider() }
     single<HttpClient> {
         HttpClientFactory.create(
             engine = get(),
-            tokenProvider = get(),
+            tokenProvider = getOrNull<SessionTokenProvider>() ?: DevSessionTokenProvider(),
             json = get(),
             unauthorizedHandler = getOrNull()
         )

@@ -50,6 +50,7 @@ import com.ofekpintok.bitecoach.feature.auth.ui.AuthRoute
 import com.ofekpintok.bitecoach.feature.feed.ui.FeedRoute
 import com.ofekpintok.bitecoach.feature.onboarding.ui.OnboardingRoute
 import com.ofekpintok.bitecoach.feature.profile.ui.ProfileRoute
+import com.ofekpintok.bitecoach.feature.suggestions.api.QuickSuggestionsSlot
 import com.ofekpintok.bitecoach.navigation.AppStartResolver
 import org.jetbrains.compose.resources.stringResource
 import org.koin.compose.currentKoinScope
@@ -63,6 +64,7 @@ public fun App(
 ) {
     val koinScope = currentKoinScope()
     val startResolver = remember(koinScope) { koinScope.getOrNull<AppStartResolver>() }
+    val suggestionsSlot = remember(koinScope) { koinScope.getOrNull<QuickSuggestionsSlot>() }
 
     if (startResolver != null) {
         val resolvedStart by startResolver.observeStartDestination().collectAsState(initial = null)
@@ -163,7 +165,23 @@ public fun App(
                 ) {
                     when (val key = currentKey) {
                         is LogKey -> {
-                            FeedRoute(dateIso = key.dateIso)
+                            FeedRoute(
+                                dateIso = key.dateIso,
+                                quickSuggestionsSlot = if (!key.isReadOnly && suggestionsSlot != null) {
+                                    { onShowMessage ->
+                                        suggestionsSlot.InputSuggestionsRow(onShowMessage = onShowMessage)
+                                    }
+                                } else {
+                                    null
+                                },
+                                emptyStateSuggestionsSlot = if (!key.isReadOnly && suggestionsSlot != null) {
+                                    {
+                                        suggestionsSlot.EmptyStateSuggestions()
+                                    }
+                                } else {
+                                    null
+                                }
+                            )
                         }
                         is ProfileKey -> {
                             ProfileRoute(mode = key.mode)

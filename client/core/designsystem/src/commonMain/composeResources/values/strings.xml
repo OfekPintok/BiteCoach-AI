@@ -191,5 +191,12 @@
     <string name="feed_add_note_placeholder">Add context (e.g. post-workout, dining out, how you felt)...</string>
     <string name="feed_add_note_counter_format">%1$d / %2$d</string>
     <string name="feed_add_note_save">Save Note</string>
+
+    <!-- Quick Suggestions (Epic 4) -->
+    <string name="suggestions_quick_start_header">QUICK-START SUGGESTIONS</string>
+    <string name="suggestions_daily_remaining_chip">Daily remaining</string>
+    <string name="suggestions_plus_prefix">+</string>
+    <string name="suggestions_water_glass_label">1 glass of water</string>
+    <string name="suggestions_daily_remaining_summary_format">Remaining today: %1$s kcal • %2$dg P • %3$dg C • %4$dg F • %5$d glasses water</string>
 </resources>
 

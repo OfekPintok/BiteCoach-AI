@@ -66,15 +66,16 @@ public class MealRepositoryImpl(
 
     override suspend fun refresh(date: LocalDate): Result<Unit> {
         val dateIso = date.toString()
+        val revisionsBeforeFetch = localDataSource.getLocalRevisionsByClientId()
         val mealsResult = remoteDataSource.fetchMealsByDate(dateIso).map { dtos ->
             val remoteMeals = dtos.map { it.toDomain(syncStatus = SyncStatus.SYNCED) }
-            localDataSource.mergeRemoteMeals(remoteMeals)
+            localDataSource.mergeRemoteMeals(
+                remoteMeals = remoteMeals,
+                revisionsAtFetchStart = revisionsBeforeFetch
+            )
         }
         remoteDataSource.fetchHydration(dateIso).onSuccess { hydrationDto ->
-            val currentLocal = localDataSource.getWaterIntakeMl(dateIso)
-            if (hydrationDto.waterMl > currentLocal) {
-                localDataSource.setWaterIntakeMl(dateIso, hydrationDto.waterMl)
-            }
+            localDataSource.mergeRemoteWaterIntakeMl(dateIso, hydrationDto.waterMl)
         }
         return mealsResult
     }
@@ -228,6 +229,9 @@ public class MealRepositoryImpl(
             }
         }
 
+    override fun observeDailyWaterIntakeMl(date: LocalDate): Flow<Int> =
+        observeDailyLog(date).map { it.totals.waterMl }
+
     override fun observeDailySummaries(): Flow<List<DailyThreadSummary>> =
         localDataSource.observeAllMeals().map { allMeals ->
             val tz = timeZoneProvider.currentTimeZone()
@@ -246,11 +250,16 @@ public class MealRepositoryImpl(
                 .sortedByDescending { it.date }
         }
 
-    override suspend fun refreshHistory(days: Int): Result<Unit> =
-        remoteDataSource.fetchAllMeals().map { dtos ->
+    override suspend fun refreshHistory(days: Int): Result<Unit> {
+        val revisionsBeforeFetch = localDataSource.getLocalRevisionsByClientId()
+        return remoteDataSource.fetchAllMeals().map { dtos ->
             val remoteMeals = dtos.map { it.toDomain(syncStatus = SyncStatus.SYNCED) }
-            localDataSource.mergeRemoteMeals(remoteMeals)
+            localDataSource.mergeRemoteMeals(
+                remoteMeals = remoteMeals,
+                revisionsAtFetchStart = revisionsBeforeFetch
+            )
         }
+    }
 
     private companion object {
         const val MAX_FOLLOW_UP_SYNC_ATTEMPTS = 3
@@ -273,7 +282,7 @@ public class HydrationRepositoryImpl(
             timeZone = timeZoneProvider.currentTimeZone()
         )
         val dateIso = targetDate.toString()
-        val optimisticWaterMl = localDataSource.addWaterIntakeMl(
+        localDataSource.addWaterIntakeMl(
             dateIso = dateIso,
             deltaMl = HydrationConstants.WATER_GLASS_ML
         )
@@ -285,12 +294,11 @@ public class HydrationRepositoryImpl(
         )
         return remoteResult.fold(
             onSuccess = { dto ->
-                val resolvedMl = maxOf(optimisticWaterMl, dto.waterMl)
-                localDataSource.setWaterIntakeMl(dateIso, resolvedMl)
+                val resolvedMl = localDataSource.mergeRemoteWaterIntakeMl(dateIso, dto.waterMl)
                 Result.success(resolvedMl)
             },
             onFailure = {
-                Result.success(optimisticWaterMl)
+                Result.success(localDataSource.getWaterIntakeMl(dateIso))
             }
         )
     }

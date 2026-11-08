@@ -16,7 +16,10 @@ public interface MealDao {
     public suspend fun getMealByClientId(clientId: String): MealEntity?
     public suspend fun upsertMeal(meal: MealEntity)
     public suspend fun updateMeal(clientId: String, transform: (MealEntity) -> MealEntity): MealEntity?
-    public suspend fun mergeRemoteMeals(remoteMeals: List<MealEntity>)
+    public suspend fun mergeRemoteMeals(
+        remoteMeals: List<MealEntity>,
+        maxRevisionByClientId: Map<String, Long> = emptyMap()
+    )
     public suspend fun upsertAll(meals: List<MealEntity>)
     public suspend fun clearAll()
 
@@ -24,6 +27,7 @@ public interface MealDao {
     public suspend fun getWaterIntakeMl(dateIso: String): Int
     public suspend fun setWaterIntakeMl(dateIso: String, waterMl: Int)
     public suspend fun addWaterIntakeMl(dateIso: String, deltaMl: Int): Int
+    public suspend fun mergeRemoteWaterIntakeMl(dateIso: String, remoteWaterMl: Int): Int
     public suspend fun clearWaterIntake()
 }
 
@@ -71,7 +75,10 @@ public class PreferencesMealDao(
             updated
         }
 
-    override suspend fun mergeRemoteMeals(remoteMeals: List<MealEntity>) {
+    override suspend fun mergeRemoteMeals(
+        remoteMeals: List<MealEntity>,
+        maxRevisionByClientId: Map<String, Long>
+    ) {
         if (remoteMeals.isEmpty()) return
         mutex.withLock {
             val byClientId = decodeList(preferencesStore.getString(KEY_MEALS_TABLE))
@@ -79,7 +86,9 @@ public class PreferencesMealDao(
                 .toMutableMap()
             remoteMeals.forEach { remote ->
                 val local = byClientId[remote.clientId]
-                if (local == null || local.syncStatus == "SYNCED") {
+                val maxAllowedRev = maxRevisionByClientId[remote.clientId]
+                val isNotStale = local == null || maxAllowedRev == null || local.localRevision <= maxAllowedRev
+                if (local == null || (local.syncStatus == "SYNCED" && isNotStale)) {
                     val nextRevision = local?.localRevision ?: remote.localRevision
                     byClientId[remote.clientId] = remote.copy(localRevision = nextRevision)
                 }
@@ -138,6 +147,15 @@ public class PreferencesMealDao(
             updated
         }
 
+    override suspend fun mergeRemoteWaterIntakeMl(dateIso: String, remoteWaterMl: Int): Int =
+        mutex.withLock {
+            val current = decodeHydrationMap(preferencesStore.getString(KEY_HYDRATION_TABLE)).toMutableMap()
+            val resolved = maxOf(current[dateIso] ?: 0, remoteWaterMl.coerceAtLeast(0))
+            current[dateIso] = resolved
+            preferencesStore.putString(KEY_HYDRATION_TABLE, json.encodeToString(current))
+            resolved
+        }
+
     override suspend fun clearWaterIntake() {
         mutex.withLock {
             preferencesStore.remove(KEY_HYDRATION_TABLE)
@@ -190,14 +208,19 @@ public class InMemoryMealDao(
             updated
         }
 
-    override suspend fun mergeRemoteMeals(remoteMeals: List<MealEntity>) {
+    override suspend fun mergeRemoteMeals(
+        remoteMeals: List<MealEntity>,
+        maxRevisionByClientId: Map<String, Long>
+    ) {
         if (remoteMeals.isEmpty()) return
         mutex.withLock {
             state.update { current ->
                 val updated = current.toMutableMap()
                 remoteMeals.forEach { remote ->
                     val local = updated[remote.clientId]
-                    if (local == null || local.syncStatus == "SYNCED") {
+                    val maxAllowedRev = maxRevisionByClientId[remote.clientId]
+                    val isNotStale = local == null || maxAllowedRev == null || local.localRevision <= maxAllowedRev
+                    if (local == null || (local.syncStatus == "SYNCED" && isNotStale)) {
                         val nextRevision = local?.localRevision ?: remote.localRevision
                         updated[remote.clientId] = remote.copy(localRevision = nextRevision)
                     }
@@ -240,6 +263,13 @@ public class InMemoryMealDao(
             val updated = ((hydrationState.value[dateIso] ?: 0) + deltaMl).coerceAtLeast(0)
             hydrationState.update { it + (dateIso to updated) }
             updated
+        }
+
+    override suspend fun mergeRemoteWaterIntakeMl(dateIso: String, remoteWaterMl: Int): Int =
+        mutex.withLock {
+            val resolved = maxOf(hydrationState.value[dateIso] ?: 0, remoteWaterMl.coerceAtLeast(0))
+            hydrationState.update { it + (dateIso to resolved) }
+            resolved
         }
 
     override suspend fun clearWaterIntake() {

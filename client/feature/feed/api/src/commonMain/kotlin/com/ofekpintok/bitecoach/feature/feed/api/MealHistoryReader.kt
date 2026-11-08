@@ -5,6 +5,7 @@ import kotlinx.datetime.LocalDate
 
 public interface MealHistoryReader {
     public fun observeMeals(startDate: LocalDate, endDate: LocalDate): Flow<List<MealHistoryEntry>>
+    public fun observeDailyWaterIntakeMl(date: LocalDate): Flow<Int> = kotlinx.coroutines.flow.flowOf(0)
     public fun observeDailySummaries(): Flow<List<DailyThreadSummary>>
     public suspend fun refreshHistory(days: Int = 14): Result<Unit>
 }

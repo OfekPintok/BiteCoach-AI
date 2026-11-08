@@ -62,14 +62,19 @@ public class SqliteMealDao(
         updated
     }
 
-    override suspend fun mergeRemoteMeals(remoteMeals: List<MealEntity>) {
+    override suspend fun mergeRemoteMeals(
+        remoteMeals: List<MealEntity>,
+        maxRevisionByClientId: Map<String, Long>
+    ) {
         if (remoteMeals.isEmpty()) return
         mutex.withLock {
             val conn = getOrCreateConnection()
             conn.inTransaction {
                 remoteMeals.forEach { remote ->
                     val local = queryMealByClientId(conn, remote.clientId)
-                    if (local == null || local.syncStatus == "SYNCED") {
+                    val maxAllowedRev = maxRevisionByClientId[remote.clientId]
+                    val isNotStale = local == null || maxAllowedRev == null || local.localRevision <= maxAllowedRev
+                    if (local == null || (local.syncStatus == "SYNCED" && isNotStale)) {
                         val nextRevision = local?.localRevision ?: remote.localRevision
                         insertOrReplaceMeal(conn, remote.copy(localRevision = nextRevision))
                     }
@@ -150,6 +155,19 @@ public class SqliteMealDao(
             }
             hydrationVersion.update { it + 1L }
             updated
+        }
+
+    override suspend fun mergeRemoteWaterIntakeMl(dateIso: String, remoteWaterMl: Int): Int =
+        mutex.withLock {
+            val conn = getOrCreateConnection()
+            val resolved = conn.inTransaction {
+                val current = queryWaterIntakeForDate(conn, dateIso)
+                val next = maxOf(current, remoteWaterMl.coerceAtLeast(0))
+                upsertWaterIntake(conn, dateIso, next)
+                next
+            }
+            hydrationVersion.update { it + 1L }
+            resolved
         }
 
     override suspend fun clearWaterIntake() {
