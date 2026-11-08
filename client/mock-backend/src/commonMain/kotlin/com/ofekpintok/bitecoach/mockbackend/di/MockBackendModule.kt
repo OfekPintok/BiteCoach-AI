@@ -10,5 +10,5 @@ import org.koin.dsl.module
 public val mockBackendModule: Module = module {
     single { MockBackendRouter(seedDefaultHistory = true) }
     single<HttpClientEngine> { get<MockBackendRouter>().createEngine() }
-    single<MealParser> { FakeMealParser() }
+    single<MealParser> { FakeMealParser(streamDelayMs = 1200L) }
 }

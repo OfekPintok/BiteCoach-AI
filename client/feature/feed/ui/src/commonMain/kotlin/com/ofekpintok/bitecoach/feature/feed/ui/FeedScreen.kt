@@ -72,6 +72,7 @@ import com.ofekpintok.bitecoach.core.designsystem.BiteCoachTheme
 import com.ofekpintok.bitecoach.core.designsystem.KcalBadge
 import com.ofekpintok.bitecoach.core.designsystem.LinearMeter
 import com.ofekpintok.bitecoach.core.designsystem.SegmentedHydrationBar
+import com.ofekpintok.bitecoach.core.designsystem.ShimmerBox
 import com.ofekpintok.bitecoach.core.designsystem.resources.Res
 import com.ofekpintok.bitecoach.core.designsystem.resources.action_retry
 import com.ofekpintok.bitecoach.core.designsystem.resources.cd_close_modal
@@ -198,6 +199,12 @@ public fun FeedRoute(
                     }
                 }
             }
+        }
+    }
+
+    LaunchedEffect(uiState.isSending, uiState.timeline.size) {
+        if (uiState.isSending && uiState.timeline.isNotEmpty()) {
+            listState.animateScrollToItem(uiState.timeline.size - 1)
         }
     }
 
@@ -1327,6 +1334,96 @@ private fun ParsingInFlightCard(
                     fontWeight = FontWeight.Medium,
                     modifier = Modifier.padding(horizontal = 14.dp, vertical = 10.dp)
                 )
+            }
+        }
+        ParsingShimmerSkeleton()
+    }
+}
+
+@Composable
+private fun ParsingShimmerSkeleton(
+    modifier: Modifier = Modifier
+) {
+    Column(
+        modifier = modifier.fillMaxWidth(),
+        verticalArrangement = Arrangement.spacedBy(10.dp)
+    ) {
+        // AI Opening text bubble skeleton shadow
+        Surface(
+            modifier = Modifier.fillMaxWidth(0.85f),
+            shape = RoundedCornerShape(topStart = 18.dp, topEnd = 18.dp, bottomStart = 4.dp, bottomEnd = 18.dp),
+            color = BiteCoachColors.SurfaceWhite,
+            border = BorderStroke(1.dp, BiteCoachColors.BorderSlate)
+        ) {
+            Column(
+                modifier = Modifier.padding(horizontal = 14.dp, vertical = 10.dp),
+                verticalArrangement = Arrangement.spacedBy(6.dp)
+            ) {
+                ShimmerBox(modifier = Modifier.fillMaxWidth(0.9f).height(14.dp))
+                ShimmerBox(modifier = Modifier.fillMaxWidth(0.6f).height(14.dp))
+            }
+        }
+
+        // Food item skeleton shadow card
+        BcCard(
+            modifier = Modifier.fillMaxWidth()
+        ) {
+            Row(
+                modifier = Modifier.fillMaxWidth(),
+                verticalAlignment = Alignment.CenterVertically
+            ) {
+                ShimmerBox(
+                    modifier = Modifier.size(40.dp),
+                    shape = CircleShape
+                )
+                Spacer(modifier = Modifier.width(12.dp))
+                Column(
+                    modifier = Modifier.weight(1f),
+                    verticalArrangement = Arrangement.spacedBy(6.dp)
+                ) {
+                    ShimmerBox(modifier = Modifier.fillMaxWidth(0.6f).height(14.dp))
+                    ShimmerBox(modifier = Modifier.fillMaxWidth(0.4f).height(12.dp))
+                }
+                ShimmerBox(
+                    modifier = Modifier.width(60.dp).height(24.dp),
+                    shape = RoundedCornerShape(999.dp)
+                )
+            }
+            Spacer(modifier = Modifier.height(12.dp))
+            Row(
+                modifier = Modifier.fillMaxWidth(),
+                horizontalArrangement = Arrangement.spacedBy(8.dp)
+            ) {
+                repeat(4) {
+                    ShimmerBox(
+                        modifier = Modifier.weight(1f).height(20.dp),
+                        shape = RoundedCornerShape(6.dp)
+                    )
+                }
+            }
+        }
+
+        // Coach tip skeleton shadow card
+        Surface(
+            modifier = Modifier.fillMaxWidth(),
+            shape = RoundedCornerShape(16.dp),
+            color = BiteCoachColors.PrimaryEmeraldSurface,
+            border = BorderStroke(1.dp, BiteCoachColors.PrimaryEmeraldLight)
+        ) {
+            Column(
+                modifier = Modifier.padding(14.dp),
+                verticalArrangement = Arrangement.spacedBy(8.dp)
+            ) {
+                Row(verticalAlignment = Alignment.CenterVertically) {
+                    ShimmerBox(
+                        modifier = Modifier.size(16.dp),
+                        shape = CircleShape
+                    )
+                    Spacer(modifier = Modifier.width(6.dp))
+                    ShimmerBox(modifier = Modifier.width(80.dp).height(10.dp))
+                }
+                ShimmerBox(modifier = Modifier.fillMaxWidth(0.95f).height(12.dp))
+                ShimmerBox(modifier = Modifier.fillMaxWidth(0.7f).height(12.dp))
             }
         }
     }

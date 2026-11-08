@@ -196,6 +196,7 @@ public class FeedViewModel(
         if (rawText.isEmpty() || parseAndLogMealUseCase.activeParseSession.value is ActiveParseSession.Parsing) return
 
         transient.update { it.copy(inputText = "") }
+        _effects.trySend(FeedEffect.ScrollToBottom)
         executeStreamParse(rawText)
     }
 
@@ -203,6 +204,7 @@ public class FeedViewModel(
         if (mode.isReadOnly) return
         val trimmed = rawInput.trim()
         if (trimmed.isEmpty()) return
+        _effects.trySend(FeedEffect.ScrollToBottom)
         executeStreamParse(trimmed)
     }
 
