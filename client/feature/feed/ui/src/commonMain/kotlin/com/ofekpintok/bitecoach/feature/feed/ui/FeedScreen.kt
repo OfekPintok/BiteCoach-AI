@@ -138,6 +138,7 @@ import com.ofekpintok.bitecoach.core.designsystem.resources.feed_summary_remaini
 import com.ofekpintok.bitecoach.core.designsystem.resources.feed_summary_title_format
 import com.ofekpintok.bitecoach.core.designsystem.resources.feed_sync_failed_retry
 import com.ofekpintok.bitecoach.core.designsystem.resources.feed_sync_pending
+import com.ofekpintok.bitecoach.core.model.HydrationConstants
 import com.ofekpintok.bitecoach.core.model.MacroCalorieRatio
 import com.ofekpintok.bitecoach.core.model.MacroNutrients
 import com.ofekpintok.bitecoach.core.model.MealSlot
@@ -200,6 +201,7 @@ public fun FeedRoute(
                 FeedEffect.ScrollToBottom -> {
                     val targetIndex = if (uiState.showEmptyState) 1 else uiState.timeline.size
                     if (targetIndex > 0) {
+                        kotlinx.coroutines.delay(200)
                         listState.animateScrollToItem(targetIndex)
                     }
                 }
@@ -211,6 +213,9 @@ public fun FeedRoute(
         if (uiState.isSending && uiState.timeline.isNotEmpty()) {
             val targetIndex = uiState.timeline.size
             if (targetIndex > 0) {
+                // Wait for keyboard dismissal (approx 300ms) and view inflation to settle 
+                // to avoid scroll conflicts and main thread jank.
+                kotlinx.coroutines.delay(600)
                 listState.animateScrollToItem(targetIndex)
             }
         }
@@ -308,6 +313,10 @@ public fun FeedScreen(
                             )
                             is FeedItemUi.FoodItem -> FoodItemCard(
                                 item = feedItem.item,
+                                modifier = Modifier.padding(start = 42.dp)
+                            )
+                            is FeedItemUi.WaterItem -> WaterItemCard(
+                                item = feedItem,
                                 modifier = Modifier.padding(start = 42.dp)
                             )
                             is FeedItemUi.MealSummary -> MealSummaryCard(
@@ -867,6 +876,129 @@ public fun FoodItemCard(
 }
 
 @Composable
+public fun WaterItemCard(
+    item: FeedItemUi.WaterItem,
+    modifier: Modifier = Modifier
+) {
+    BcCard(
+        modifier = modifier.fillMaxWidth(),
+        cornerRadius = 18.dp
+    ) {
+        Row(
+            modifier = Modifier.fillMaxWidth(),
+            verticalAlignment = Alignment.CenterVertically
+        ) {
+            Surface(
+                modifier = Modifier.size(44.dp),
+                shape = RoundedCornerShape(12.dp),
+                color = Color(0xFFF0F9FF),
+                border = BorderStroke(1.dp, Color(0xFFBAE6FD))
+            ) {
+                Box(contentAlignment = Alignment.Center) {
+                    Icon(
+                        imageVector = BiteCoachIcons.WaterDrop,
+                        contentDescription = null,
+                        tint = Color(0xFF0284C7),
+                        modifier = Modifier.size(22.dp)
+                    )
+                }
+            }
+            Spacer(modifier = Modifier.width(12.dp))
+            Column(modifier = Modifier.weight(1f)) {
+                Text(
+                    text = item.item.name,
+                    color = BiteCoachColors.TextPrimary,
+                    fontSize = 15.sp,
+                    fontWeight = FontWeight.Bold,
+                    maxLines = 1,
+                    overflow = TextOverflow.Ellipsis
+                )
+                Spacer(modifier = Modifier.height(2.dp))
+                Text(
+                    text = "${item.item.portionDescription} • 💧 ~${item.volumeMl} ml",
+                    color = BiteCoachColors.TextSecondary,
+                    fontSize = 12.sp,
+                    maxLines = 1,
+                    overflow = TextOverflow.Ellipsis
+                )
+            }
+            Spacer(modifier = Modifier.width(8.dp))
+            Surface(
+                shape = CircleShape,
+                color = Color(0xFFF0F9FF),
+                border = BorderStroke(1.dp, Color(0xFFBAE6FD))
+            ) {
+                Row(
+                    modifier = Modifier.padding(horizontal = 10.dp, vertical = 5.dp),
+                    verticalAlignment = Alignment.CenterVertically
+                ) {
+                    Icon(
+                        imageVector = BiteCoachIcons.WaterDrop,
+                        contentDescription = null,
+                        tint = Color(0xFF0284C7),
+                        modifier = Modifier.size(13.dp)
+                    )
+                    Spacer(modifier = Modifier.width(4.dp))
+                    Text(
+                        text = "${item.volumeMl} ml",
+                        color = Color(0xFF0369A1),
+                        fontSize = 12.sp,
+                        fontWeight = FontWeight.Bold
+                    )
+                }
+            }
+        }
+
+        Spacer(modifier = Modifier.height(10.dp))
+        HorizontalDivider(color = BiteCoachColors.SurfaceSubtle, thickness = 1.dp)
+        Spacer(modifier = Modifier.height(8.dp))
+
+        Row(
+            modifier = Modifier.fillMaxWidth(),
+            horizontalArrangement = Arrangement.SpaceBetween,
+            verticalAlignment = Alignment.CenterVertically
+        ) {
+            Row(verticalAlignment = Alignment.CenterVertically) {
+                Icon(
+                    imageVector = BiteCoachIcons.CheckCircle,
+                    contentDescription = null,
+                    tint = Color(0xFF0284C7),
+                    modifier = Modifier.size(15.dp)
+                )
+                Spacer(modifier = Modifier.width(5.dp))
+                val glassLabel = formatGlassDisplay(item.glassesAdded)
+                Text(
+                    text = "+$glassLabel toward daily goal",
+                    color = BiteCoachColors.TextPrimary,
+                    fontSize = 12.sp,
+                    fontWeight = FontWeight.Medium
+                )
+            }
+            val totalLabel = if (item.totalDayGlassesConsumed % 1.0 == 0.0) {
+                "${item.totalDayGlassesConsumed.toInt()}"
+            } else {
+                "${item.totalDayGlassesConsumed}"
+            }
+            Text(
+                text = "$totalLabel / ${item.glassGoal} glasses",
+                color = BiteCoachColors.TextSecondary,
+                fontSize = 12.sp,
+                fontWeight = FontWeight.SemiBold
+            )
+        }
+    }
+}
+
+private fun formatGlassDisplay(glasses: Double): String {
+    return if (glasses % 1.0 == 0.0) {
+        val count = glasses.toInt()
+        "$count glass${if (count == 1) "" else "es"}"
+    } else {
+        "$glasses glasses"
+    }
+}
+
+@Composable
 private fun MacroPillBox(
     label: String,
     value: String,
@@ -997,6 +1129,47 @@ public fun MealSummaryCard(
                 labelColor = StitchProteinViolet,
                 modifier = Modifier.weight(1f)
             )
+        }
+
+        if (item.totals.waterMl > 0) {
+            Spacer(modifier = Modifier.height(10.dp))
+            Surface(
+                modifier = Modifier.fillMaxWidth(),
+                shape = RoundedCornerShape(10.dp),
+                color = Color(0xFFF0F9FF),
+                border = BorderStroke(1.dp, Color(0xFFBAE6FD))
+            ) {
+                Row(
+                    modifier = Modifier.padding(horizontal = 12.dp, vertical = 8.dp),
+                    verticalAlignment = Alignment.CenterVertically,
+                    horizontalArrangement = Arrangement.SpaceBetween
+                ) {
+                    Row(verticalAlignment = Alignment.CenterVertically) {
+                        Icon(
+                            imageVector = BiteCoachIcons.WaterDrop,
+                            contentDescription = null,
+                            tint = Color(0xFF0284C7),
+                            modifier = Modifier.size(16.dp)
+                        )
+                        Spacer(modifier = Modifier.width(6.dp))
+                        Text(
+                            text = "Meal Hydration",
+                            color = Color(0xFF0369A1),
+                            fontSize = 12.sp,
+                            fontWeight = FontWeight.Bold
+                        )
+                    }
+                    val glasses = HydrationConstants.glassesConsumed(item.totals.waterMl)
+                    val glassSuffix = if (glasses == 1.0) "glass" else "glasses"
+                    val glassText = if (glasses % 1.0 == 0.0) "${glasses.toInt()}" else "$glasses"
+                    Text(
+                        text = "${item.totals.waterMl} ml (~$glassText $glassSuffix)",
+                        color = Color(0xFF0369A1),
+                        fontSize = 12.sp,
+                        fontWeight = FontWeight.SemiBold
+                    )
+                }
+            }
         }
 
         val noteText = item.note
