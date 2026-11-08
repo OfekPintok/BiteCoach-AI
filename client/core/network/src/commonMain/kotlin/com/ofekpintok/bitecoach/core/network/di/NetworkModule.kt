@@ -3,6 +3,7 @@ package com.ofekpintok.bitecoach.core.network.di
 import com.ofekpintok.bitecoach.core.network.DevSessionTokenProvider
 import com.ofekpintok.bitecoach.core.network.HttpClientFactory
 import com.ofekpintok.bitecoach.core.network.SessionTokenProvider
+import com.ofekpintok.bitecoach.core.network.UnauthorizedHandler
 import io.ktor.client.HttpClient
 import kotlinx.serialization.json.Json
 import org.koin.core.module.Module
@@ -15,7 +16,7 @@ public val networkModule: Module = module {
             engine = get(),
             tokenProvider = getOrNull<SessionTokenProvider>() ?: DevSessionTokenProvider(),
             json = get(),
-            unauthorizedHandler = getOrNull()
+            unauthorizedHandlerProvider = { getOrNull<UnauthorizedHandler>() }
         )
     }
 }

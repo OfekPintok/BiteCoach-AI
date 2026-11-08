@@ -28,7 +28,8 @@ public object HttpClientFactory {
         tokenProvider: SessionTokenProvider,
         baseUrl: String = "https://api.bitecoach.ai/api/v1/",
         json: Json = defaultJson,
-        unauthorizedHandler: UnauthorizedHandler? = null
+        unauthorizedHandler: UnauthorizedHandler? = null,
+        unauthorizedHandlerProvider: (() -> UnauthorizedHandler?)? = null
     ): HttpClient {
         val client = HttpClient(engine) {
             expectSuccess = false
@@ -49,7 +50,8 @@ public object HttpClientFactory {
             if (call.response.status == HttpStatusCode.Unauthorized &&
                 !call.request.url.encodedPath.contains("/auth/")
             ) {
-                unauthorizedHandler?.onUnauthorized()
+                val handler = unauthorizedHandlerProvider?.invoke() ?: unauthorizedHandler
+                handler?.onUnauthorized()
             }
             call
         }

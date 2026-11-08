@@ -33,6 +33,7 @@ import androidx.compose.runtime.Composable
 import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.collectAsState
 import androidx.compose.runtime.getValue
+import androidx.compose.runtime.rememberUpdatedState
 import androidx.compose.runtime.snapshotFlow
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
@@ -148,10 +149,13 @@ public fun OnboardingScreen(
         }
     }
 
+    val currentStep by rememberUpdatedState(state.currentStep)
+    val currentOnAction by rememberUpdatedState(onAction)
+
     LaunchedEffect(pagerState) {
         snapshotFlow { pagerState.settledPage }.collect { page ->
-            if (page != state.currentStep) {
-                onAction(OnboardingAction.SelectStep(page))
+            if (page != currentStep) {
+                currentOnAction(OnboardingAction.SelectStep(page))
             }
         }
     }
