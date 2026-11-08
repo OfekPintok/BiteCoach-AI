@@ -4,8 +4,7 @@ import app.cash.turbine.test
 import com.ofekpintok.bitecoach.core.common.ClockProvider
 import com.ofekpintok.bitecoach.core.common.TimeZoneProvider
 import com.ofekpintok.bitecoach.core.database.InMemoryMealDao
-import com.ofekpintok.bitecoach.core.database.PreferencesMealDao
-import com.ofekpintok.bitecoach.core.datastore.InMemoryPreferencesStore
+import com.ofekpintok.bitecoach.core.database.SqliteMealDao
 import com.ofekpintok.bitecoach.core.model.HydrationConstants
 import com.ofekpintok.bitecoach.core.model.MacroNutrients
 import com.ofekpintok.bitecoach.core.network.HttpClientFactory
@@ -120,8 +119,7 @@ class MealRepositoryTest {
     @Test
     fun `optimistic save transitions PENDING to SYNCED or FAILED and duplicate retry does not duplicate`() = runTest {
         val router = MockBackendRouter()
-        val prefs = InMemoryPreferencesStore()
-        val dao = PreferencesMealDao(prefs)
+        val dao = SqliteMealDao(dbPath = ":memory:")
         val scheduler = RecordingSyncScheduler()
         val repository = createRepository(
             router = router,
@@ -435,6 +433,39 @@ class MealRepositoryTest {
         val afterRefresh = repository.getMealByClientId("c_stale_refresh")!!
         assertEquals(280, afterRefresh.totals.calories)
         assertEquals(200, afterRefresh.items.single().grams)
+    }
+
+    @Test
+    fun `refreshHistory fetches summaries in bounded date range and caches in daily_summaries`() = runTest {
+        val router = MockBackendRouter()
+        val dao = InMemoryMealDao()
+        val fixedClock = ClockProvider {
+            LocalDateTime(2026, 11, 8, 12, 0, 0).toInstant(testTimeZone).toEpochMilliseconds()
+        }
+        val httpClient = HttpClientFactory.create(
+            engine = router.createEngine(),
+            tokenProvider = SessionTokenProvider { "test-jwt" }
+        )
+        val repository = MealRepositoryImpl(
+            localDataSource = MealLocalDataSource(dao),
+            remoteDataSource = MealRemoteDataSource(httpClient),
+            syncScheduler = RecordingSyncScheduler(),
+            timeZoneProvider = TimeZoneProvider { testTimeZone },
+            clockProvider = fixedClock
+        )
+
+        // Seed 2 meals in mock router: yesterday and 5 days ago
+        val yesterdayTs = LocalDateTime(2026, 11, 7, 13, 0, 0).toInstant(testTimeZone).toEpochMilliseconds()
+        repository.saveOptimisticMeal(sampleMeal(clientId = "c_seed_yest", timestampEpochMillis = yesterdayTs))
+
+        val result = repository.refreshHistory(days = 7)
+        assertTrue(result.isSuccess)
+
+        val summaries = repository.observeDailySummaries().first()
+        assertEquals(1, summaries.size)
+        assertEquals(LocalDate(2026, 11, 7), summaries.first().date)
+        assertEquals(1, summaries.first().mealCount)
+        assertEquals(140, summaries.first().totalCalories)
     }
 
     private fun createRepository(

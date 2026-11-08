@@ -12,14 +12,18 @@ import androidx.compose.foundation.layout.navigationBarsPadding
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.statusBarsPadding
 import androidx.compose.foundation.shape.RoundedCornerShape
+import androidx.compose.material3.DrawerValue
+import androidx.compose.material3.ModalNavigationDrawer
 import androidx.compose.material3.Scaffold
 import androidx.compose.material3.Surface
 import androidx.compose.material3.Text
+import androidx.compose.material3.rememberDrawerState
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.collectAsState
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.remember
+import androidx.compose.runtime.rememberCoroutineScope
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
@@ -29,11 +33,15 @@ import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
 import com.ofekpintok.bitecoach.core.designsystem.BcCard
 import com.ofekpintok.bitecoach.core.designsystem.BiteCoachColors
+import com.ofekpintok.bitecoach.core.designsystem.BiteCoachIcons
 import com.ofekpintok.bitecoach.core.designsystem.BiteCoachTheme
 import com.ofekpintok.bitecoach.core.designsystem.BiteCoachTopBar
 import com.ofekpintok.bitecoach.core.designsystem.resources.Res
 import com.ofekpintok.bitecoach.core.designsystem.resources.app_title
+import com.ofekpintok.bitecoach.core.designsystem.resources.cd_navigate_back
+import com.ofekpintok.bitecoach.core.designsystem.resources.cd_open_drawer_menu
 import com.ofekpintok.bitecoach.core.designsystem.resources.daily_log_readonly_title
+import com.ofekpintok.bitecoach.core.designsystem.resources.history_drawer_settings
 import com.ofekpintok.bitecoach.core.designsystem.resources.nav_tab_log
 import com.ofekpintok.bitecoach.core.designsystem.resources.nav_tab_profile
 import com.ofekpintok.bitecoach.core.designsystem.resources.nav_tab_stats
@@ -45,13 +53,17 @@ import com.ofekpintok.bitecoach.core.navigation.LogKey
 import com.ofekpintok.bitecoach.core.navigation.OnboardingKey
 import com.ofekpintok.bitecoach.core.navigation.ProfileKey
 import com.ofekpintok.bitecoach.core.navigation.ProfileMode
+import com.ofekpintok.bitecoach.core.navigation.SettingsKey
 import com.ofekpintok.bitecoach.core.navigation.StatsKey
 import com.ofekpintok.bitecoach.feature.auth.ui.AuthRoute
 import com.ofekpintok.bitecoach.feature.feed.ui.FeedRoute
+import com.ofekpintok.bitecoach.feature.history.api.HistoryDrawerSlot
 import com.ofekpintok.bitecoach.feature.onboarding.ui.OnboardingRoute
 import com.ofekpintok.bitecoach.feature.profile.ui.ProfileRoute
 import com.ofekpintok.bitecoach.feature.suggestions.api.QuickSuggestionsSlot
 import com.ofekpintok.bitecoach.navigation.AppStartResolver
+import com.ofekpintok.bitecoach.navigation.ShellDrawerNavigationHandler
+import kotlinx.coroutines.launch
 import org.jetbrains.compose.resources.stringResource
 import org.koin.compose.currentKoinScope
 
@@ -65,6 +77,11 @@ public fun App(
     val koinScope = currentKoinScope()
     val startResolver = remember(koinScope) { koinScope.getOrNull<AppStartResolver>() }
     val suggestionsSlot = remember(koinScope) { koinScope.getOrNull<QuickSuggestionsSlot>() }
+    val historyDrawerSlot = remember(koinScope) { koinScope.getOrNull<HistoryDrawerSlot>() }
+    val drawerNavigationHandler = remember(navigator) { ShellDrawerNavigationHandler(navigator) }
+    val activeSelectedDateIso by drawerNavigationHandler.activeSelectedDateIso.collectAsState(initial = null)
+    val drawerState = rememberDrawerState(initialValue = DrawerValue.Closed)
+    val coroutineScope = rememberCoroutineScope()
 
     if (startResolver != null) {
         val resolvedStart by startResolver.observeStartDestination().collectAsState(initial = null)
@@ -87,6 +104,7 @@ public fun App(
         }
         is ProfileKey -> stringResource(Res.string.profile_and_goals_title)
         is StatsKey -> stringResource(Res.string.stats_title)
+        is SettingsKey -> stringResource(Res.string.history_drawer_settings)
         else -> stringResource(Res.string.app_title)
     }
 
@@ -135,75 +153,125 @@ public fun App(
                 }
             }
         } else {
-            Scaffold(
-                modifier = Modifier
-                    .fillMaxSize()
-                    .background(BiteCoachColors.BackgroundSlate)
-                    .statusBarsPadding(),
-                containerColor = BiteCoachColors.BackgroundSlate,
-                topBar = {
-                    BiteCoachTopBar(
-                        title = topBarTitle,
-                        onMenuClick = onOpenDrawer
-                    )
-                },
-                bottomBar = {
-                    BiteCoachBottomBar(
-                        isLogSelected = currentKey is LogKey,
-                        isProfileSelected = currentKey is ProfileKey,
-                        isStatsSelected = currentKey is StatsKey,
-                        onSelectLog = { navigator.switchTopLevel(LogKey()) },
-                        onSelectProfile = { navigator.switchTopLevel(ProfileKey(ProfileMode.TAB)) },
-                        onSelectStats = { navigator.switchTopLevel(StatsKey) }
+            ModalNavigationDrawer(
+                drawerState = drawerState,
+                drawerContent = {
+                    historyDrawerSlot?.DrawerContent(
+                        selectedDateIso = activeSelectedDateIso,
+                        onDaySelected = { dateIso ->
+                            coroutineScope.launch { drawerState.close() }
+                            drawerNavigationHandler.onDaySelected(dateIso)
+                        },
+                        onSettingsClick = {
+                            coroutineScope.launch { drawerState.close() }
+                            drawerNavigationHandler.onSettingsClick()
+                        }
                     )
                 }
-            ) { innerPadding ->
-                Box(
+            ) {
+                Scaffold(
                     modifier = Modifier
                         .fillMaxSize()
-                        .padding(innerPadding)
-                ) {
-                    when (val key = currentKey) {
-                        is LogKey -> {
-                            FeedRoute(
-                                dateIso = key.dateIso,
-                                quickSuggestionsSlot = if (!key.isReadOnly && suggestionsSlot != null) {
-                                    { onShowMessage ->
-                                        suggestionsSlot.InputSuggestionsRow(onShowMessage = onShowMessage)
-                                    }
+                        .background(BiteCoachColors.BackgroundSlate)
+                        .statusBarsPadding(),
+                    containerColor = BiteCoachColors.BackgroundSlate,
+                    topBar = {
+                        val isSettings = currentKey is SettingsKey
+                        BiteCoachTopBar(
+                            title = topBarTitle,
+                            navigationIcon = if (isSettings) BiteCoachIcons.ArrowBack else BiteCoachIcons.Menu,
+                            navigationContentDescription = if (isSettings) {
+                                stringResource(Res.string.cd_navigate_back)
+                            } else {
+                                stringResource(Res.string.cd_open_drawer_menu)
+                            },
+                            onMenuClick = {
+                                if (isSettings) {
+                                    navigator.popBack()
                                 } else {
-                                    null
-                                },
-                                emptyStateSuggestionsSlot = if (!key.isReadOnly && suggestionsSlot != null) {
-                                    {
-                                        suggestionsSlot.EmptyStateSuggestions()
-                                    }
-                                } else {
-                                    null
-                                }
-                            )
-                        }
-                        is ProfileKey -> {
-                            ProfileRoute(mode = key.mode)
-                        }
-                        is StatsKey -> {
-                            Box(
-                                modifier = Modifier
-                                    .fillMaxSize()
-                                    .padding(16.dp),
-                                contentAlignment = Alignment.Center
-                            ) {
-                                BcCard(modifier = Modifier.fillMaxWidth()) {
-                                    Text(
-                                        text = stringResource(Res.string.stats_title),
-                                        color = BiteCoachColors.TextPrimary,
-                                        fontSize = 18.sp,
-                                        fontWeight = FontWeight.Bold
-                                    )
+                                    onOpenDrawer()
+                                    coroutineScope.launch { drawerState.open() }
                                 }
                             }
+                        )
+                    },
+                    bottomBar = {
+                        if (currentKey !is SettingsKey) {
+                            BiteCoachBottomBar(
+                                isLogSelected = currentKey is LogKey,
+                                isProfileSelected = currentKey is ProfileKey,
+                                isStatsSelected = currentKey is StatsKey,
+                                onSelectLog = { navigator.switchTopLevel(LogKey()) },
+                                onSelectProfile = { navigator.switchTopLevel(ProfileKey(ProfileMode.TAB)) },
+                                onSelectStats = { navigator.switchTopLevel(StatsKey) }
+                            )
                         }
-                        else -> Unit
+                    }
+                ) { innerPadding ->
+                    Box(
+                        modifier = Modifier
+                            .fillMaxSize()
+                            .padding(innerPadding)
+                    ) {
+                        when (val key = currentKey) {
+                            is LogKey -> {
+                                FeedRoute(
+                                    dateIso = key.dateIso,
+                                    quickSuggestionsSlot = if (!key.isReadOnly && suggestionsSlot != null) {
+                                        { onShowMessage ->
+                                            suggestionsSlot.InputSuggestionsRow(onShowMessage = onShowMessage)
+                                        }
+                                    } else {
+                                        null
+                                    },
+                                    emptyStateSuggestionsSlot = if (!key.isReadOnly && suggestionsSlot != null) {
+                                        {
+                                            suggestionsSlot.EmptyStateSuggestions()
+                                        }
+                                    } else {
+                                        null
+                                    }
+                                )
+                            }
+                            is ProfileKey -> {
+                                ProfileRoute(mode = key.mode)
+                            }
+                            is StatsKey -> {
+                                Box(
+                                    modifier = Modifier
+                                        .fillMaxSize()
+                                        .padding(16.dp),
+                                    contentAlignment = Alignment.Center
+                                ) {
+                                    BcCard(modifier = Modifier.fillMaxWidth()) {
+                                        Text(
+                                            text = stringResource(Res.string.stats_title),
+                                            color = BiteCoachColors.TextPrimary,
+                                            fontSize = 18.sp,
+                                            fontWeight = FontWeight.Bold
+                                        )
+                                    }
+                                }
+                            }
+                            is SettingsKey -> {
+                                Box(
+                                    modifier = Modifier
+                                        .fillMaxSize()
+                                        .padding(16.dp),
+                                    contentAlignment = Alignment.Center
+                                ) {
+                                    BcCard(modifier = Modifier.fillMaxWidth()) {
+                                        Text(
+                                            text = stringResource(Res.string.history_drawer_settings),
+                                            color = BiteCoachColors.TextPrimary,
+                                            fontSize = 18.sp,
+                                            fontWeight = FontWeight.Bold
+                                        )
+                                    }
+                                }
+                            }
+                            else -> Unit
+                        }
                     }
                 }
             }

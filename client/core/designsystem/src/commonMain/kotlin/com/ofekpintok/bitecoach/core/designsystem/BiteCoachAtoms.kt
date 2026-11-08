@@ -42,7 +42,9 @@ import org.jetbrains.compose.resources.stringResource
 public fun BiteCoachTopBar(
     title: String,
     onMenuClick: () -> Unit,
-    modifier: Modifier = Modifier
+    modifier: Modifier = Modifier,
+    navigationIcon: androidx.compose.ui.graphics.vector.ImageVector = BiteCoachIcons.Menu,
+    navigationContentDescription: String? = null
 ) {
     Surface(
         modifier = modifier.fillMaxWidth(),
@@ -65,8 +67,9 @@ public fun BiteCoachTopBar(
                 contentAlignment = Alignment.Center
             ) {
                 Icon(
-                    imageVector = BiteCoachIcons.Menu,
-                    contentDescription = stringResource(Res.string.cd_open_drawer_menu),
+                    imageVector = navigationIcon,
+                    contentDescription = navigationContentDescription
+                        ?: stringResource(Res.string.cd_open_drawer_menu),
                     tint = BiteCoachColors.TextPrimary,
                     modifier = Modifier.size(24.dp)
                 )

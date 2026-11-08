@@ -21,6 +21,7 @@ public class SqliteMealDao(
     private var connection: SQLiteConnection? = null
     private val mealsVersion = MutableStateFlow(0L)
     private val hydrationVersion = MutableStateFlow(0L)
+    private val summariesVersion = MutableStateFlow(0L)
 
     override fun observeAllMeals(): Flow<List<MealEntity>> =
         mealsVersion.map { getAllMeals() }
@@ -73,7 +74,8 @@ public class SqliteMealDao(
                 remoteMeals.forEach { remote ->
                     val local = queryMealByClientId(conn, remote.clientId)
                     val maxAllowedRev = maxRevisionByClientId[remote.clientId]
-                    val isNotStale = local == null || maxAllowedRev == null || local.localRevision <= maxAllowedRev
+                    val isNotStale = local == null ||
+                        (maxRevisionByClientId.isEmpty() || (maxAllowedRev != null && local.localRevision <= maxAllowedRev))
                     if (local == null || (local.syncStatus == "SYNCED" && isNotStale)) {
                         val nextRevision = local?.localRevision ?: remote.localRevision
                         insertOrReplaceMeal(conn, remote.copy(localRevision = nextRevision))
@@ -102,8 +104,10 @@ public class SqliteMealDao(
             val conn = getOrCreateConnection()
             conn.inTransaction {
                 conn.execSQL("DELETE FROM meals")
+                conn.execSQL("DELETE FROM daily_summaries")
             }
             mealsVersion.update { it + 1L }
+            summariesVersion.update { it + 1L }
         }
     }
 
@@ -180,6 +184,60 @@ public class SqliteMealDao(
         }
     }
 
+    override fun observeDailySummaries(): Flow<List<DailySummaryEntity>> =
+        summariesVersion.map { getDailySummaries() }
+
+    override suspend fun getDailySummaries(): List<DailySummaryEntity> =
+        mutex.withLock {
+            queryDailySummaries(getOrCreateConnection())
+        }
+
+    override suspend fun replaceDailySummariesInRange(
+        fromDateIso: String,
+        toDateIso: String,
+        summaries: List<DailySummaryEntity>
+    ) {
+        mutex.withLock {
+            val conn = getOrCreateConnection()
+            conn.inTransaction {
+                conn.useStatement(
+                    "DELETE FROM daily_summaries WHERE date_iso >= ? AND date_iso <= ?"
+                ) { stmt ->
+                    stmt.bindText(1, fromDateIso)
+                    stmt.bindText(2, toDateIso)
+                    stmt.step()
+                }
+                conn.useStatement(
+                    """
+                    INSERT OR REPLACE INTO daily_summaries (
+                        date_iso, meal_count, total_calories, last_meal_preview
+                    ) VALUES (?, ?, ?, ?)
+                    """.trimIndent()
+                ) { stmt ->
+                    summaries.forEach { summary ->
+                        stmt.reset()
+                        stmt.bindText(1, summary.dateIso)
+                        stmt.bindInt(2, summary.mealCount)
+                        stmt.bindInt(3, summary.totalCalories)
+                        stmt.bindNullableText(4, summary.lastMealPreview)
+                        stmt.step()
+                    }
+                }
+            }
+            summariesVersion.update { it + 1L }
+        }
+    }
+
+    override suspend fun clearDailySummaries() {
+        mutex.withLock {
+            val conn = getOrCreateConnection()
+            conn.inTransaction {
+                conn.execSQL("DELETE FROM daily_summaries")
+            }
+            summariesVersion.update { it + 1L }
+        }
+    }
+
     override fun close() {
         connection?.close()
         connection = null
@@ -241,6 +299,16 @@ public class SqliteMealDao(
             CREATE TABLE IF NOT EXISTS daily_hydration (
                 date_iso TEXT PRIMARY KEY NOT NULL,
                 water_ml INTEGER NOT NULL
+            )
+            """.trimIndent()
+        )
+        conn.execSQL(
+            """
+            CREATE TABLE IF NOT EXISTS daily_summaries (
+                date_iso TEXT PRIMARY KEY NOT NULL,
+                meal_count INTEGER NOT NULL,
+                total_calories INTEGER NOT NULL,
+                last_meal_preview TEXT
             )
             """.trimIndent()
         )
@@ -459,6 +527,29 @@ public class SqliteMealDao(
             stmt.bindInt(2, waterMl)
             stmt.step()
         }
+    }
+
+    private fun queryDailySummaries(conn: SQLiteConnection): List<DailySummaryEntity> {
+        val result = mutableListOf<DailySummaryEntity>()
+        conn.useStatement(
+            """
+            SELECT date_iso, meal_count, total_calories, last_meal_preview
+            FROM daily_summaries
+            ORDER BY date_iso DESC
+            """.trimIndent()
+        ) { stmt ->
+            while (stmt.step()) {
+                result.add(
+                    DailySummaryEntity(
+                        dateIso = stmt.getText(0),
+                        mealCount = stmt.getInt(1),
+                        totalCalories = stmt.getInt(2),
+                        lastMealPreview = stmt.getNullableText(3)
+                    )
+                )
+            }
+        }
+        return result
     }
 }
 

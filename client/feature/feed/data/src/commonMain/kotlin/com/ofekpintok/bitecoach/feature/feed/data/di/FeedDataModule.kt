@@ -20,7 +20,8 @@ public val feedDataModule: Module = module {
             localDataSource = get(),
             remoteDataSource = get(),
             syncScheduler = get(),
-            timeZoneProvider = get()
+            timeZoneProvider = get(),
+            clockProvider = get()
         )
     }
     single<MealRepository> { get<MealRepositoryImpl>() }

@@ -1,5 +1,6 @@
 package com.ofekpintok.bitecoach.feature.feed.data
 
+import com.ofekpintok.bitecoach.core.database.DailySummaryEntity
 import com.ofekpintok.bitecoach.core.database.MealDao
 import com.ofekpintok.bitecoach.feature.feed.data.MealMapper.toDomain
 import com.ofekpintok.bitecoach.feature.feed.data.MealMapper.toEntity
@@ -113,5 +114,19 @@ public class MealLocalDataSource(
     public suspend fun clearWaterIntake() {
         mealDao.clearWaterIntake()
     }
-}
 
+    public fun observeDailySummaries(): Flow<List<DailySummaryEntity>> =
+        mealDao.observeDailySummaries()
+
+    public suspend fun replaceDailySummariesInRange(
+        fromDateIso: String,
+        toDateIso: String,
+        summaries: List<DailySummaryEntity>
+    ) {
+        mealDao.replaceDailySummariesInRange(
+            fromDateIso = fromDateIso,
+            toDateIso = toDateIso,
+            summaries = summaries
+        )
+    }
+}

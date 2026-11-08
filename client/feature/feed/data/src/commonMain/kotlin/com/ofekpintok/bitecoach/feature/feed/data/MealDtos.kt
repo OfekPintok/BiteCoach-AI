@@ -68,3 +68,10 @@ public data class AddHydrationRequestDto(
     val deltaMl: Int
 )
 
+@Serializable
+public data class DailySummaryDto(
+    val date: String,
+    val mealCount: Int,
+    val totalCalories: Int,
+    val lastMealPreview: String? = null
+)

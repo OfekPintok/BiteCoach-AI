@@ -19,8 +19,18 @@ public class MealRemoteDataSource(
         }
     }
 
-    public suspend fun fetchAllMeals(): Result<List<MealDto>> = safeApiCall {
-        httpClient.get("/api/v1/meals")
+    public suspend fun fetchDailySummaries(
+        fromDateIso: String,
+        toDateIso: String,
+        timeZoneId: String? = null
+    ): Result<List<DailySummaryDto>> = safeApiCall {
+        httpClient.get("/api/v1/meals/summary") {
+            parameter("from", fromDateIso)
+            parameter("to", toDateIso)
+            if (!timeZoneId.isNullOrBlank()) {
+                parameter("tz", timeZoneId)
+            }
+        }
     }
 
     public suspend fun createMeal(request: CreateMealRequestDto): Result<MealDto> = safeApiCall {

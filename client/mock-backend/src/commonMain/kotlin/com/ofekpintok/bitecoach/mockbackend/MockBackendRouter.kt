@@ -34,7 +34,8 @@ public typealias MockRouteHandler = suspend MockRequestHandleScope.(HttpRequestD
 
 @OptIn(ExperimentalTime::class)
 public class MockBackendRouter(
-    public var chaosConfig: ChaosConfig = ChaosConfig()
+    public var chaosConfig: ChaosConfig = ChaosConfig(),
+    seedDefaultHistory: Boolean = false
 ) {
     private data class RouteEntry(
         val method: HttpMethod,
@@ -49,13 +50,19 @@ public class MockBackendRouter(
         val userJson: String
     )
 
+    private class UserDataBucket {
+        val mealsByServerId = linkedMapOf<String, JsonObject>()
+        val serverIdByClientId = linkedMapOf<String, String>()
+        val waterByDate = linkedMapOf<String, Int>()
+    }
+
     private val routes = mutableListOf<RouteEntry>()
     private var rng = Random(chaosConfig.randomSeed)
     private val accountsByEmail = linkedMapOf<String, StoredUserAccount>()
+    private val accountsById = linkedMapOf<String, StoredUserAccount>()
+    private var currentUserId: String = "usr_alex_01"
     private var currentUserJson: String = DEFAULT_USER_ME_JSON
-    private val mealsByServerId = linkedMapOf<String, JsonObject>()
-    private val serverIdByClientId = linkedMapOf<String, String>()
-    private val waterByDate = linkedMapOf<String, Int>()
+    private val bucketsByUserId = linkedMapOf<String, UserDataBucket>()
 
     init {
         val seedUser = StoredUserAccount(
@@ -65,16 +72,36 @@ public class MockBackendRouter(
             userJson = DEFAULT_USER_ME_JSON
         )
         accountsByEmail[seedUser.email.lowercase()] = seedUser
+        accountsById[seedUser.id] = seedUser
+        if (seedDefaultHistory) {
+            seedDefaultMealsForUser(seedUser.id)
+        }
         registerDefaultAuthRoutes()
         registerDefaultProfileRoutes()
         registerDefaultMealRoutes()
         registerDefaultHydrationRoutes()
     }
 
+    private fun resolveUserId(request: HttpRequestData): String {
+        val authHeader = request.headers[HttpHeaders.Authorization]?.trim().orEmpty()
+        val token = authHeader.removePrefix("Bearer").trim()
+        return if (token.startsWith("mock-jwt-")) {
+            token.removePrefix("mock-jwt-").ifBlank { currentUserId }
+        } else {
+            currentUserId
+        }
+    }
+
+    private fun bucketFor(request: HttpRequestData): UserDataBucket {
+        val userId = resolveUserId(request)
+        return bucketsByUserId.getOrPut(userId) { UserDataBucket() }
+    }
+
     private fun registerDefaultHydrationRoutes() {
         register(HttpMethod.Get, "/hydration") { request ->
+            val bucket = bucketFor(request)
             val dateParam = request.url.parameters["date"]?.trim().orEmpty()
-            val waterMl = waterByDate[dateParam] ?: 0
+            val waterMl = bucket.waterByDate[dateParam] ?: 0
             respondJson(
                 content = buildJsonObject {
                     put("date", JsonPrimitive(dateParam))
@@ -85,6 +112,7 @@ public class MockBackendRouter(
         }
 
         register(HttpMethod.Post, "/hydration") { request ->
+            val bucket = bucketFor(request)
             val bodyText = request.body.toByteArray().decodeToString()
             val payload = Json.parseToJsonElement(bodyText).jsonObject
             val date = payload["date"]?.jsonPrimitive?.content?.trim().orEmpty()
@@ -95,8 +123,8 @@ public class MockBackendRouter(
                     status = HttpStatusCode.BadRequest
                 )
             }
-            val updated = ((waterByDate[date] ?: 0) + deltaMl).coerceAtLeast(0)
-            waterByDate[date] = updated
+            val updated = ((bucket.waterByDate[date] ?: 0) + deltaMl).coerceAtLeast(0)
+            bucket.waterByDate[date] = updated
             respondJson(
                 content = buildJsonObject {
                     put("date", JsonPrimitive(date))
@@ -109,8 +137,9 @@ public class MockBackendRouter(
 
     private fun registerDefaultMealRoutes() {
         register(HttpMethod.Get, "/meals") { request ->
+            val bucket = bucketFor(request)
             val dateParam = request.url.parameters["date"]?.trim()
-            val matchingMeals = mealsByServerId.values
+            val matchingMeals = bucket.mealsByServerId.values
                 .filter { mealObj ->
                     if (dateParam.isNullOrBlank()) {
                         true
@@ -131,7 +160,55 @@ public class MockBackendRouter(
             )
         }
 
+        register(HttpMethod.Get, "/meals/summary") { request ->
+            val bucket = bucketFor(request)
+            val fromParam = request.url.parameters["from"]?.trim()?.takeIf { it.isNotEmpty() }
+            val toParam = request.url.parameters["to"]?.trim()?.takeIf { it.isNotEmpty() }
+            val tzParam = request.url.parameters["tz"]?.trim()?.takeIf { it.isNotEmpty() }
+            val tz = tzParam?.let { runCatching { TimeZone.of(it) }.getOrNull() }
+                ?: TimeZone.currentSystemDefault()
+
+            val grouped = bucket.mealsByServerId.values
+                .groupBy { mealObj ->
+                    val ts = mealObj["timestampEpochMillis"]?.jsonPrimitive?.longOrNull ?: 0L
+                    Instant.fromEpochMilliseconds(ts).toLocalDateTime(tz).date.toString()
+                }
+                .filterKeys { dateIso ->
+                    val afterFrom = fromParam == null || dateIso >= fromParam
+                    val beforeTo = toParam == null || dateIso <= toParam
+                    afterFrom && beforeTo
+                }
+                .mapNotNull { (dateIso, mealsForDate) ->
+                    if (mealsForDate.isEmpty()) return@mapNotNull null
+                    val sorted = mealsForDate.sortedBy {
+                        it["timestampEpochMillis"]?.jsonPrimitive?.longOrNull ?: 0L
+                    }
+                    val totalCalories = sorted.sumOf { mealObj ->
+                        mealObj["totals"]?.jsonObject?.get("calories")?.jsonPrimitive?.intOrNull ?: 0
+                    }
+                    val lastPreview = sorted.lastOrNull()?.get("rawInput")?.jsonPrimitive?.content
+                    dateIso to buildJsonObject {
+                        put("date", JsonPrimitive(dateIso))
+                        put("mealCount", JsonPrimitive(sorted.size))
+                        put("totalCalories", JsonPrimitive(totalCalories))
+                        if (lastPreview != null) {
+                            put("lastMealPreview", JsonPrimitive(lastPreview))
+                        } else {
+                            put("lastMealPreview", JsonNull)
+                        }
+                    }
+                }
+                .sortedByDescending { it.first }
+                .map { it.second }
+
+            respondJson(
+                content = JsonArray(grouped).toString(),
+                status = HttpStatusCode.OK
+            )
+        }
+
         register(HttpMethod.Post, "/meals") { request ->
+            val bucket = bucketFor(request)
             val bodyText = request.body.toByteArray().decodeToString()
             val payload = Json.parseToJsonElement(bodyText).jsonObject
             val clientId = payload["clientId"]?.jsonPrimitive?.content?.trim().orEmpty()
@@ -143,9 +220,9 @@ public class MockBackendRouter(
             }
 
             // Idempotency: return existing meal if clientId was already synced
-            val existingServerId = serverIdByClientId[clientId]
+            val existingServerId = bucket.serverIdByClientId[clientId]
             if (existingServerId != null) {
-                val existingMeal = mealsByServerId[existingServerId]
+                val existingMeal = bucket.mealsByServerId[existingServerId]
                 if (existingMeal != null) {
                     return@register respondJson(
                         content = existingMeal.toString(),
@@ -154,13 +231,13 @@ public class MockBackendRouter(
                 }
             }
 
-            val serverId = "meal_srv_${mealsByServerId.size + 1}"
+            val serverId = "meal_srv_${bucket.mealsByServerId.size + 1}"
             val storedMeal = buildJsonObject {
                 put("serverId", JsonPrimitive(serverId))
                 payload.forEach { (k, v) -> put(k, v) }
             }
-            mealsByServerId[serverId] = storedMeal
-            serverIdByClientId[clientId] = serverId
+            bucket.mealsByServerId[serverId] = storedMeal
+            bucket.serverIdByClientId[clientId] = serverId
 
             respondJson(
                 content = storedMeal.toString(),
@@ -169,9 +246,10 @@ public class MockBackendRouter(
         }
 
         registerPrefix(HttpMethod.Patch, "/meals/") { request ->
+            val bucket = bucketFor(request)
             val normalizedPath = normalizePath(request.url.encodedPath)
             val serverId = normalizedPath.removePrefix("/meals/").trim()
-            val existing = mealsByServerId[serverId]
+            val existing = bucket.mealsByServerId[serverId]
                 ?: return@registerPrefix respondJson(
                     content = """{"error":"Meal not found: $serverId"}""",
                     status = HttpStatusCode.NotFound
@@ -188,7 +266,7 @@ public class MockBackendRouter(
                 }
                 payload["source"]?.let { put("source", it) }
             }
-            mealsByServerId[serverId] = updated
+            bucket.mealsByServerId[serverId] = updated
             respondJson(
                 content = updated.toString(),
                 status = HttpStatusCode.OK
@@ -232,6 +310,8 @@ public class MockBackendRouter(
                 userJson = newUserJson
             )
             accountsByEmail[normalizedEmail] = account
+            accountsById[userId] = account
+            currentUserId = userId
             currentUserJson = newUserJson
 
             respondJson(
@@ -254,6 +334,7 @@ public class MockBackendRouter(
                 )
             }
 
+            currentUserId = account.id
             currentUserJson = account.userJson
             respondJson(
                 content = buildAuthResponseJson(account),
@@ -294,9 +375,13 @@ public class MockBackendRouter(
                     email = googleEmail,
                     password = null,
                     userJson = newUserJson
-                ).also { accountsByEmail[googleEmail] = it }
+                ).also {
+                    accountsByEmail[googleEmail] = it
+                    accountsById[userId] = it
+                }
             }
 
+            currentUserId = account.id
             currentUserJson = account.userJson
             respondJson(
                 content = buildAuthResponseJson(account),
@@ -306,13 +391,17 @@ public class MockBackendRouter(
     }
 
     private fun registerDefaultProfileRoutes() {
-        register(HttpMethod.Get, "/users/me") {
-            respondJson(currentUserJson, HttpStatusCode.OK)
+        register(HttpMethod.Get, "/users/me") { request ->
+            val userId = resolveUserId(request)
+            val userJson = accountsById[userId]?.userJson ?: currentUserJson
+            respondJson(userJson, HttpStatusCode.OK)
         }
         register(HttpMethod.Put, "/users/me/goals") { request ->
+            val userId = resolveUserId(request)
             val bodyText = request.body.toByteArray().decodeToString()
             val payload = Json.parseToJsonElement(bodyText).jsonObject
-            val existing = Json.parseToJsonElement(currentUserJson).jsonObject
+            val baseJson = accountsById[userId]?.userJson ?: currentUserJson
+            val existing = Json.parseToJsonElement(baseJson).jsonObject
             val updated: JsonObject = buildJsonObject {
                 existing.forEach { (k, v) -> put(k, v) }
                 payload["dailyGoals"]?.let { put("dailyGoals", it) }
@@ -326,10 +415,68 @@ public class MockBackendRouter(
             val email = updated["email"]?.jsonPrimitive?.content?.lowercase()
             if (email != null) {
                 accountsByEmail[email]?.let { acc ->
-                    accountsByEmail[email] = acc.copy(userJson = updatedJsonString)
+                    val updatedAcc = acc.copy(userJson = updatedJsonString)
+                    accountsByEmail[email] = updatedAcc
+                    accountsById[acc.id] = updatedAcc
                 }
             }
-            respondJson(currentUserJson, HttpStatusCode.OK)
+            respondJson(updatedJsonString, HttpStatusCode.OK)
+        }
+    }
+
+    private fun seedDefaultMealsForUser(userId: String) {
+        val bucket = bucketsByUserId.getOrPut(userId) { UserDataBucket() }
+        val nowMillis = kotlin.time.Clock.System.now().toEpochMilliseconds()
+        val oneDayMs = 86_400_000L
+        val seedEntries = listOf(
+            Triple(1, "Oatmeal & 2 Eggs", 480),
+            Triple(1, "Grilled chicken salad", 620),
+            Triple(2, "Avocado Toast with poached egg", 510),
+            Triple(3, "Salmon poke bowl", 690)
+        )
+        seedEntries.forEachIndexed { idx, (daysAgo, rawInput, kcal) ->
+            val serverId = "meal_seed_${idx + 1}"
+            val clientId = "seed_client_${idx + 1}"
+            val ts = nowMillis - (daysAgo * oneDayMs) + (idx * 3_600_000L)
+            val mealJson = Json.parseToJsonElement(
+                """
+                {
+                  "serverId": "$serverId",
+                  "clientId": "$clientId",
+                  "timestampEpochMillis": $ts,
+                  "rawInput": "$rawInput",
+                  "openingText": "Logged $rawInput.",
+                  "items": [
+                    {
+                      "id": "seed_item_${idx + 1}",
+                      "name": "$rawInput",
+                      "emoji": "🥗",
+                      "portionDescription": "1 serving (250g)",
+                      "grams": 250,
+                      "macros": {
+                        "calories": $kcal,
+                        "proteinGrams": 32.0,
+                        "carbsGrams": 45.0,
+                        "fatGrams": 16.0,
+                        "waterMl": 0
+                      }
+                    }
+                  ],
+                  "totals": {
+                    "calories": $kcal,
+                    "proteinGrams": 32.0,
+                    "carbsGrams": 45.0,
+                    "fatGrams": 16.0,
+                    "waterMl": 0
+                  },
+                  "coachTip": "Great macro balance!",
+                  "note": null,
+                  "source": "AI"
+                }
+                """.trimIndent()
+            ).jsonObject
+            bucket.mealsByServerId[serverId] = mealJson
+            bucket.serverIdByClientId[clientId] = serverId
         }
     }
 

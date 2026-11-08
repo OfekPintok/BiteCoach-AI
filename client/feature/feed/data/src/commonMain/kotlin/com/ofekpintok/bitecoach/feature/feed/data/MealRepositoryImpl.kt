@@ -3,6 +3,7 @@ package com.ofekpintok.bitecoach.feature.feed.data
 import com.ofekpintok.bitecoach.core.common.AppException
 import com.ofekpintok.bitecoach.core.common.ClockProvider
 import com.ofekpintok.bitecoach.core.common.TimeZoneProvider
+import com.ofekpintok.bitecoach.core.database.DailySummaryEntity
 import com.ofekpintok.bitecoach.core.model.HydrationConstants
 import com.ofekpintok.bitecoach.core.model.MacroNutrients
 import com.ofekpintok.bitecoach.core.sync.SyncScheduler
@@ -21,18 +22,24 @@ import com.ofekpintok.bitecoach.feature.feed.domain.MealItem
 import com.ofekpintok.bitecoach.feature.feed.domain.MealRepository
 import com.ofekpintok.bitecoach.feature.feed.domain.MealSource
 import com.ofekpintok.bitecoach.feature.feed.domain.SyncStatus
+import kotlin.time.Clock
+import kotlin.time.ExperimentalTime
 import kotlinx.coroutines.flow.Flow
 import kotlinx.coroutines.flow.combine
 import kotlinx.coroutines.flow.map
 import kotlinx.coroutines.sync.Mutex
 import kotlinx.coroutines.sync.withLock
+import kotlinx.datetime.DateTimeUnit
 import kotlinx.datetime.LocalDate
+import kotlinx.datetime.minus
 
+@OptIn(ExperimentalTime::class)
 public class MealRepositoryImpl(
     private val localDataSource: MealLocalDataSource,
     private val remoteDataSource: MealRemoteDataSource,
     private val syncScheduler: SyncScheduler,
-    private val timeZoneProvider: TimeZoneProvider
+    private val timeZoneProvider: TimeZoneProvider,
+    private val clockProvider: ClockProvider = ClockProvider { Clock.System.now().toEpochMilliseconds() }
 ) : MealRepository, MealHistoryReader, FeedCacheCleaner {
 
     private val mutexRegistryLock = Mutex()
@@ -233,30 +240,76 @@ public class MealRepositoryImpl(
         observeDailyLog(date).map { it.totals.waterMl }
 
     override fun observeDailySummaries(): Flow<List<DailyThreadSummary>> =
-        localDataSource.observeAllMeals().map { allMeals ->
+        combine(
+            localDataSource.observeDailySummaries(),
+            localDataSource.observeAllMeals()
+        ) { cachedSummaries, allMeals ->
             val tz = timeZoneProvider.currentTimeZone()
+            val byDate = linkedMapOf<LocalDate, DailyThreadSummary>()
+
+            cachedSummaries.forEach { entity ->
+                val parsedDate = runCatching { LocalDate.parse(entity.dateIso) }.getOrNull()
+                    ?: return@forEach
+                if (entity.mealCount > 0) {
+                    byDate[parsedDate] = DailyThreadSummary(
+                        date = parsedDate,
+                        mealCount = entity.mealCount,
+                        totalCalories = entity.totalCalories,
+                        lastMealPreview = entity.lastMealPreview
+                    )
+                }
+            }
+
             allMeals
                 .groupBy { LocalDateUtils.epochMillisToLocalDate(it.timestampEpochMillis, tz) }
-                .entries
-                .map { (date, mealsForDate) ->
+                .forEach { (date, mealsForDate) ->
                     val sorted = mealsForDate.sortedBy { it.timestampEpochMillis }
-                    DailyThreadSummary(
+                    val localSummary = DailyThreadSummary(
                         date = date,
                         mealCount = sorted.size,
                         totalCalories = sorted.sumOf { it.totals.calories },
                         lastMealPreview = sorted.lastOrNull()?.rawInput
                     )
+                    val existingCached = byDate[date]
+                    if (existingCached == null || localSummary.mealCount >= existingCached.mealCount) {
+                        byDate[date] = localSummary
+                    }
                 }
-                .sortedByDescending { it.date }
+
+            byDate.values.sortedByDescending { it.date }
         }
 
     override suspend fun refreshHistory(days: Int): Result<Unit> {
-        val revisionsBeforeFetch = localDataSource.getLocalRevisionsByClientId()
-        return remoteDataSource.fetchAllMeals().map { dtos ->
-            val remoteMeals = dtos.map { it.toDomain(syncStatus = SyncStatus.SYNCED) }
-            localDataSource.mergeRemoteMeals(
-                remoteMeals = remoteMeals,
-                revisionsAtFetchStart = revisionsBeforeFetch
+        val tz = timeZoneProvider.currentTimeZone()
+        val toDate = LocalDateUtils.epochMillisToLocalDate(
+            epochMillis = clockProvider.nowEpochMillis(),
+            timeZone = tz
+        )
+        val windowDays = days.coerceAtLeast(1)
+        val fromDate = toDate.minus(windowDays - 1, DateTimeUnit.DAY)
+        val fromDateIso = fromDate.toString()
+        val toDateIso = toDate.toString()
+
+        return remoteDataSource.fetchDailySummaries(
+            fromDateIso = fromDateIso,
+            toDateIso = toDateIso,
+            timeZoneId = tz.id
+        ).map { dtos ->
+            val entities = dtos.mapNotNull { dto ->
+                val parsedDate = runCatching { LocalDate.parse(dto.date.trim()) }.getOrNull()
+                    ?: return@mapNotNull null
+                if (dto.mealCount <= 0) return@mapNotNull null
+                DailySummaryEntity(
+                    dateIso = parsedDate.toString(),
+                    mealCount = dto.mealCount,
+                    totalCalories = dto.totalCalories.coerceAtLeast(0),
+                    lastMealPreview = dto.lastMealPreview?.trim()?.takeIf { it.isNotEmpty() }
+                )
+            }
+            localDataSource.replaceDailySummariesInRange(
+                fromDateIso = fromDateIso,
+                toDateIso = toDateIso,
+                summaries = entities
             )
         }
     }

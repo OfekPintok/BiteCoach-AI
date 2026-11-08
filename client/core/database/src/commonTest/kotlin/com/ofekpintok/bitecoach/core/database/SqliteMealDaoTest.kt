@@ -254,4 +254,95 @@ class SqliteMealDaoTest {
             dao.close()
         }
     }
+
+    @Test
+    fun `mergeRemoteMeals does not overwrite meal created after fetch started when maxRevisionByClientId is non-empty`() = runTest {
+        val dao = SqliteMealDao(dbPath = ":memory:")
+        try {
+            val existingAtStart = MealEntity(
+                clientId = "meal-existing",
+                serverId = "srv-1",
+                timestampEpochMillis = 1_000L,
+                rawInput = "Toast",
+                openingText = "Opening",
+                items = emptyList(),
+                totalCalories = 250,
+                totalProteinGrams = 8.0,
+                totalCarbsGrams = 30.0,
+                totalFatGrams = 10.0,
+                totalWaterMl = 0,
+                coachTip = "Tip",
+                syncStatus = "SYNCED",
+                localRevision = 1L
+            )
+            dao.upsertMeal(existingAtStart)
+
+            // Snapshot taken before network fetch started (only meal-existing was present)
+            val revisionsAtStart = mapOf("meal-existing" to 1L)
+
+            // While network fetch is in flight, a new meal is created, synced, and edited to revision 2
+            val createdDuringFetch = existingAtStart.copy(
+                clientId = "meal-new",
+                serverId = "srv-2",
+                timestampEpochMillis = 2_000L,
+                totalCalories = 600,
+                note = "Edited to rev 2",
+                syncStatus = "SYNCED",
+                localRevision = 2L
+            )
+            dao.upsertMeal(createdDuringFetch)
+
+            // Stale remote payload arrives with old 300 kcal version of meal-new
+            dao.mergeRemoteMeals(
+                remoteMeals = listOf(
+                    existingAtStart.copy(totalCalories = 275, note = "Updated from server"),
+                    createdDuringFetch.copy(totalCalories = 300, note = "Stale rev 1 from server", localRevision = 1L)
+                ),
+                maxRevisionByClientId = revisionsAtStart
+            )
+
+            assertEquals(275, dao.getMealByClientId("meal-existing")?.totalCalories)
+            assertEquals(600, dao.getMealByClientId("meal-new")?.totalCalories)
+            assertEquals("Edited to rev 2", dao.getMealByClientId("meal-new")?.note)
+            assertEquals(2L, dao.getMealByClientId("meal-new")?.localRevision)
+        } finally {
+            dao.close()
+        }
+    }
+
+    @Test
+    fun `daily_summaries table persists range replacements and clears on clearAll`() = runTest {
+        val dao = SqliteMealDao(dbPath = ":memory:")
+        try {
+            dao.replaceDailySummariesInRange(
+                fromDateIso = "2026-11-01",
+                toDateIso = "2026-11-08",
+                summaries = listOf(
+                    DailySummaryEntity(
+                        dateIso = "2026-11-07",
+                        mealCount = 3,
+                        totalCalories = 1850,
+                        lastMealPreview = "Salmon bowl"
+                    ),
+                    DailySummaryEntity(
+                        dateIso = "2026-11-08",
+                        mealCount = 1,
+                        totalCalories = 420,
+                        lastMealPreview = "Oatmeal"
+                    )
+                )
+            )
+
+            val stored = dao.observeDailySummaries().first()
+            assertEquals(2, stored.size)
+            assertEquals("2026-11-08", stored[0].dateIso)
+            assertEquals("2026-11-07", stored[1].dateIso)
+
+            dao.clearAll()
+            assertTrue(dao.observeDailySummaries().first().isEmpty())
+        } finally {
+            dao.close()
+        }
+    }
 }
+

@@ -36,3 +36,10 @@ public data class MealEntity(
     val localRevision: Long = 1L
 )
 
+@Serializable
+public data class DailySummaryEntity(
+    val dateIso: String,
+    val mealCount: Int,
+    val totalCalories: Int,
+    val lastMealPreview: String? = null
+)
