@@ -72,12 +72,15 @@ import androidx.compose.ui.graphics.StrokeCap
 import androidx.compose.ui.graphics.drawscope.Stroke
 import androidx.compose.ui.graphics.graphicsLayer
 import androidx.compose.ui.graphics.lerp
+import androidx.compose.ui.text.SpanStyle
 import androidx.compose.ui.text.TextStyle
+import androidx.compose.ui.text.buildAnnotatedString
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.input.ImeAction
 import androidx.compose.ui.text.input.KeyboardType
 import androidx.compose.ui.text.style.TextAlign
 import androidx.compose.ui.text.style.TextOverflow
+import androidx.compose.ui.text.withStyle
 import androidx.compose.ui.tooling.preview.Preview
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
@@ -1122,26 +1125,27 @@ public fun UnifiedMealCard(
                                 overflow = TextOverflow.Ellipsis
                             )
                         } else {
+                            val titleAnnotated = buildAnnotatedString {
+                                withStyle(SpanStyle(color = BiteCoachColors.TextPrimary, fontWeight = FontWeight.Bold)) {
+                                    append(food.name)
+                                }
+                                if (food.portionDescription.isNotBlank()) {
+                                    withStyle(SpanStyle(color = BiteCoachColors.TextMuted, fontWeight = FontWeight.Normal)) {
+                                        append(" • ${food.portionDescription}")
+                                    }
+                                }
+                            }
                             Text(
-                                text = if (food.portionDescription.isNotBlank()) {
-                                    "${food.name} • ${food.portionDescription}"
-                                } else {
-                                    food.name
-                                },
-                                color = BiteCoachColors.TextPrimary,
+                                text = titleAnnotated,
                                 fontSize = 13.sp,
-                                fontWeight = FontWeight.SemiBold,
                                 maxLines = 1,
                                 overflow = TextOverflow.Ellipsis
                             )
-                            Spacer(modifier = Modifier.height(2.dp))
-                            Text(
-                                text = "P: ${NutritionFormatter.formatGrams(food.macros.proteinGrams)} • C: ${NutritionFormatter.formatGrams(food.macros.carbsGrams)} • F: ${NutritionFormatter.formatGrams(food.macros.fatGrams)}",
-                                color = BiteCoachColors.TextSecondary,
-                                fontSize = 11.sp,
-                                fontWeight = FontWeight.Medium,
-                                maxLines = 1,
-                                overflow = TextOverflow.Ellipsis
+                            Spacer(modifier = Modifier.height(4.dp))
+                            MacroPillBar(
+                                proteinGrams = food.macros.proteinGrams,
+                                carbsGrams = food.macros.carbsGrams,
+                                fatGrams = food.macros.fatGrams
                             )
                         }
                     }
@@ -1485,6 +1489,86 @@ private fun formatGlassDisplay(glasses: Double): String {
         "$count glass${if (count == 1) "" else "es"}"
     } else {
         "$glasses glasses"
+    }
+}
+
+@Composable
+private fun MacroPillBar(
+    proteinGrams: Double,
+    carbsGrams: Double,
+    fatGrams: Double,
+    modifier: Modifier = Modifier
+) {
+    Surface(
+        modifier = modifier,
+        shape = RoundedCornerShape(999.dp),
+        color = BiteCoachColors.SurfaceWhite,
+        border = BorderStroke(1.dp, BiteCoachColors.BorderSlate)
+    ) {
+        Row(
+            modifier = Modifier.padding(horizontal = 10.dp, vertical = 4.dp),
+            verticalAlignment = Alignment.CenterVertically,
+            horizontalArrangement = Arrangement.spacedBy(8.dp)
+        ) {
+            MacroItem(
+                dotColor = StitchProteinViolet,
+                gramsText = NutritionFormatter.formatGrams(proteinGrams),
+                label = "P"
+            )
+            Box(
+                modifier = Modifier
+                    .width(1.dp)
+                    .height(12.dp)
+                    .background(BiteCoachColors.BorderSlate)
+            )
+            MacroItem(
+                dotColor = StitchCarbsRed,
+                gramsText = NutritionFormatter.formatGrams(carbsGrams),
+                label = "C"
+            )
+            Box(
+                modifier = Modifier
+                    .width(1.dp)
+                    .height(12.dp)
+                    .background(BiteCoachColors.BorderSlate)
+            )
+            MacroItem(
+                dotColor = StitchFatEmerald,
+                gramsText = NutritionFormatter.formatGrams(fatGrams),
+                label = "F"
+            )
+        }
+    }
+}
+
+@Composable
+private fun MacroItem(
+    dotColor: Color,
+    gramsText: String,
+    label: String
+) {
+    Row(
+        verticalAlignment = Alignment.CenterVertically,
+        horizontalArrangement = Arrangement.spacedBy(4.dp)
+    ) {
+        Box(
+            modifier = Modifier
+                .size(6.dp)
+                .clip(CircleShape)
+                .background(dotColor)
+        )
+        Text(
+            text = gramsText,
+            color = BiteCoachColors.TextPrimary,
+            fontSize = 11.sp,
+            fontWeight = FontWeight.Bold
+        )
+        Text(
+            text = label,
+            color = BiteCoachColors.TextMuted,
+            fontSize = 11.sp,
+            fontWeight = FontWeight.Medium
+        )
     }
 }
 
