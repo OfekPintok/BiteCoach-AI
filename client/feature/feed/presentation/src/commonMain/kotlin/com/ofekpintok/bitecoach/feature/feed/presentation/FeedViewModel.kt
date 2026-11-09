@@ -152,7 +152,7 @@ public class FeedViewModel(
                     )
                 }
 
-                FeedUiState(
+                val state = FeedUiState(
                     isLoading = false,
                     isRefreshing = t.isRefreshing,
                     mode = currentMode,
@@ -165,6 +165,8 @@ public class FeedViewModel(
                     editSheet = editSheetUi,
                     noteSheet = t.noteSheet
                 )
+                println("[FeedScrollDiag] FeedViewModel.uiState emit: isSending=$isSending, showEmptyState=$showEmptyState, timelineSize=${timeline.size}, lastKey=${timeline.lastOrNull()?.key}")
+                state
             }
         }.stateIn(
             scope = viewModelScope,
@@ -174,12 +176,13 @@ public class FeedViewModel(
 
     init {
         refreshSilently()
-        if (parsedExplicitDate == null) {
-            viewModelScope.launch {
-                parseAndLogMealUseCase.loggedMeals.collect {
-                    _effects.trySend(FeedEffect.ScrollToBottom)
-                }
+        viewModelScope.launch {
+            parseAndLogMealUseCase.loggedMeals.collect { meal ->
+                println("[ScrollTrace] 1. Meal logged: clientId=${meal.clientId}, rawInput='${meal.rawInput}'")
+                _effects.trySend(FeedEffect.ScrollToBottom)
             }
+        }
+        if (parsedExplicitDate == null) {
             viewModelScope.launch {
                 currentDateProvider.observeCurrentDate().collect { newDate ->
                     refreshDailyLogUseCase(newDate)

@@ -442,7 +442,7 @@ private fun ActivityStripCard(
 
                     Column(
                         modifier = containerModifier.weight(1f).padding(horizontal = 2.dp),
-                        horizontalAlignment = Alignment.CenterVertically,
+                        horizontalAlignment = Alignment.CenterHorizontally,
                         verticalArrangement = Arrangement.spacedBy(4.dp),
                     ) {
                         Text(

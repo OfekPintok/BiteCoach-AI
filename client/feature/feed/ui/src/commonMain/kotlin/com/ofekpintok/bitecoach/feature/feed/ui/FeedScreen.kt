@@ -81,7 +81,11 @@ import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.tooling.preview.Preview
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
+import androidx.compose.runtime.DisposableEffect
+import androidx.compose.runtime.snapshotFlow
+import androidx.compose.runtime.withFrameNanos
 import androidx.lifecycle.compose.collectAsStateWithLifecycle
+import kotlinx.coroutines.flow.first
 import com.ofekpintok.bitecoach.core.designsystem.BcCard
 import com.ofekpintok.bitecoach.core.designsystem.BiteCoachColors
 import com.ofekpintok.bitecoach.core.designsystem.BiteCoachIcons
@@ -215,20 +219,30 @@ public fun FeedRoute(
                 is FeedEffect.ShowSnackbar -> {
                     snackbarHostState.showSnackbar(effect.message)
                 }
-                FeedEffect.ScrollToBottom -> {
-                    val targetIndex = if (uiState.showEmptyState) 1 else uiState.timeline.size
-                    if (targetIndex > 0) {
-                        kotlinx.coroutines.delay(200)
-                        listState.animateScrollToItem(targetIndex)
-                    }
-                }
+                FeedEffect.ScrollToBottom -> Unit
             }
         }
     }
 
-    LaunchedEffect(uiState.isSending, uiState.timeline.size) {
-        if (uiState.isSending && uiState.timeline.isNotEmpty()) {
-            listState.animateScrollToItem(uiState.timeline.size - 1)
+    val lastTimelineKey = uiState.timeline.lastOrNull()?.key
+    LaunchedEffect(lastTimelineKey, uiState.isSending) {
+        val lastKey = lastTimelineKey ?: return@LaunchedEffect
+        println("[ScrollTrace] 1. Trigger requested: lastKey=$lastKey, isSending=${uiState.isSending}, timelineSize=${uiState.timeline.size}")
+
+        val targetIndex = if (uiState.showEmptyState) 1 else uiState.timeline.size
+        if (targetIndex <= 0) return@LaunchedEffect
+
+        snapshotFlow { listState.layoutInfo.totalItemsCount }
+            .first { it >= targetIndex + 1 }
+
+        println("[ScrollTrace] 2. LayoutInfo ready: totalItemsCount=${listState.layoutInfo.totalItemsCount}, targetIndex=$targetIndex")
+
+        try {
+            listState.animateScrollToItem(index = targetIndex, scrollOffset = 2000)
+            val visibleIndices = listState.layoutInfo.visibleItemsInfo.map { it.index }
+            println("[ScrollTrace] 3. Scroll completed: targetIndex=$targetIndex, visibleIndices=$visibleIndices, canScrollForward=${listState.canScrollForward}")
+        } catch (e: Exception) {
+            println("[ScrollTrace] 3. Scroll cancelled or interrupted: ${e.message}")
         }
     }
 
@@ -310,6 +324,12 @@ public fun FeedScreen(
                         items = state.timeline,
                         key = { it.key }
                     ) { feedItem ->
+                        DisposableEffect(feedItem.key) {
+                            println("[FeedScrollDiag] Item COMPOSED: key=${feedItem.key}")
+                            onDispose {
+                                println("[FeedScrollDiag] Item DISPOSED: key=${feedItem.key}")
+                            }
+                        }
                         when (feedItem) {
                             is FeedItemUi.SlotHeader -> SlotHeaderRow(
                                 slot = feedItem.slot,
