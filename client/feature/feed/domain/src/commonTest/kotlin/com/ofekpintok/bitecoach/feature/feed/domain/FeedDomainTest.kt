@@ -39,6 +39,65 @@ class FeedDomainTest {
     private val testTimeZone = TimeZone.of("UTC+2")
 
     @Test
+    fun `mergeOrStackItems stacks same water glasses and same food items but separates water bottle`() {
+        val waterGlass = MealItem(
+            id = "w1",
+            name = "Water",
+            emoji = "💧",
+            portionDescription = "1 glass (250 ml)",
+            grams = 250,
+            macros = MacroNutrients(0, 0.0, 0.0, 0.0, 250)
+        )
+        val waterGlassSuggestion = MealItem(
+            id = "w2",
+            name = "1 glass of water",
+            emoji = "💧",
+            portionDescription = "1 glass (250 ml)",
+            grams = 250,
+            macros = MacroNutrients(0, 0.0, 0.0, 0.0, 250)
+        )
+        val waterBottle = MealItem(
+            id = "w_bottle",
+            name = "Water Bottle",
+            emoji = "🍾",
+            portionDescription = "1 bottle (500 ml)",
+            grams = 500,
+            macros = MacroNutrients(0, 0.0, 0.0, 0.0, 500)
+        )
+        val chicken1 = MealItem(
+            id = "c1",
+            name = "Grilled chicken breast with rice",
+            emoji = "🍗",
+            portionDescription = "1 serving (200g)",
+            grams = 200,
+            macros = MacroNutrients(320, 18.0, 35.0, 12.0, 0)
+        )
+        val chicken2 = MealItem(
+            id = "c2",
+            name = "Grilled chicken breast with rice",
+            emoji = "🍗",
+            portionDescription = "1 serving (200g)",
+            grams = 200,
+            macros = MacroNutrients(320, 18.0, 35.0, 12.0, 0)
+        )
+
+        val stackedWater = listOf(waterGlass).mergeOrStackItems(listOf(waterGlassSuggestion))
+        assertEquals(1, stackedWater.size)
+        assertEquals(500, stackedWater[0].macros.waterMl)
+        assertEquals("2 glasses (500 ml)", stackedWater[0].portionDescription)
+
+        val withBottle = stackedWater.mergeOrStackItems(listOf(waterBottle))
+        assertEquals(2, withBottle.size)
+        assertEquals("Water", withBottle[0].name)
+        assertEquals("Water Bottle", withBottle[1].name)
+
+        val stackedChicken = listOf(chicken1).mergeOrStackItems(listOf(chicken2))
+        assertEquals(1, stackedChicken.size)
+        assertEquals(400, stackedChicken[0].grams)
+        assertEquals(640, stackedChicken[0].macros.calories)
+    }
+
+    @Test
     fun `RescaleMealItemUseCase scales 360g 190kcal to 180g 95kcal linearly preserves portionDescription and rejects 0g`() {
         val rescale = RescaleMealItemUseCase()
         val appleItem = MealItem(

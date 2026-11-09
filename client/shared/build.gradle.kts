@@ -58,6 +58,7 @@ kotlin {
             api(project(":feature:feed:api"))
             api(project(":feature:suggestions:api"))
             api(project(":feature:history:api"))
+            api(project(":feature:stats:api"))
             implementation(project(":feature:profile:data"))
             implementation(project(":feature:profile:presentation"))
             implementation(project(":feature:profile:ui"))
@@ -76,6 +77,9 @@ kotlin {
             implementation(project(":feature:history:data"))
             implementation(project(":feature:history:presentation"))
             implementation(project(":feature:history:ui"))
+            implementation(project(":feature:stats:data"))
+            implementation(project(":feature:stats:presentation"))
+            implementation(project(":feature:stats:ui"))
 
             implementation(libs.compose.runtime)
             implementation(libs.compose.foundation)

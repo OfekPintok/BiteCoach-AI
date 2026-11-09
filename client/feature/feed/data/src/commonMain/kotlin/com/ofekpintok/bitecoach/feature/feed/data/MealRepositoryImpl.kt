@@ -24,7 +24,7 @@ import com.ofekpintok.bitecoach.feature.feed.domain.MealItem
 import com.ofekpintok.bitecoach.feature.feed.domain.MealRepository
 import com.ofekpintok.bitecoach.feature.feed.domain.MealSource
 import com.ofekpintok.bitecoach.feature.feed.domain.SyncStatus
-import com.ofekpintok.bitecoach.feature.feed.domain.isWaterItem
+import com.ofekpintok.bitecoach.feature.feed.domain.mergeOrStackItems
 import kotlin.time.Clock
 import kotlin.time.ExperimentalTime
 import kotlinx.coroutines.flow.Flow
@@ -124,7 +124,7 @@ public class MealRepositoryImpl(
         latestCoachTip: String
     ): Result<Meal> {
         val updatedMeal = localDataSource.updateLocalMealEdit(clientId) { existing ->
-            val mergedItems = existing.items + newItems
+            val mergedItems = existing.items.mergeOrStackItems(newItems)
             val mergedTotals = existing.totals + newTotals
             val mergedInteractions = (existing.chatInteractions.ifEmpty {
                 listOf(
@@ -180,39 +180,24 @@ public class MealRepositoryImpl(
             } + interaction).distinctBy { it.id }
             val combinedRaw = mergedInteractions.joinToString("\n") { it.rawInput }
 
-            val existingWaterIndex = existing.items.indexOfFirst { it.isWaterItem() }
-            val updatedItems = if (existingWaterIndex >= 0) {
-                val oldWater = existing.items[existingWaterIndex]
-                val newWaterMl = oldWater.macros.waterMl + deltaWaterMl
-                val glasses = HydrationConstants.glassesConsumed(newWaterMl)
-                val glassText = if (glasses % 1.0 == 0.0) "${glasses.toInt()}" else "$glasses"
-                val glassSuffix = if (glasses == 1.0) "glass" else "glasses"
-                val updatedWater = oldWater.copy(
-                    portionDescription = "$glassText $glassSuffix ($newWaterMl ml)",
-                    grams = newWaterMl,
-                    macros = oldWater.macros.copy(waterMl = newWaterMl)
+            val glasses = HydrationConstants.glassesConsumed(deltaWaterMl)
+            val glassText = if (glasses % 1.0 == 0.0) "${glasses.toInt()}" else "$glasses"
+            val glassSuffix = if (glasses == 1.0) "glass" else "glasses"
+            val waterItem = MealItem(
+                id = interaction.id,
+                name = "Water",
+                emoji = "💧",
+                portionDescription = "$glassText $glassSuffix ($deltaWaterMl ml)",
+                grams = deltaWaterMl,
+                macros = MacroNutrients(
+                    calories = 0,
+                    proteinGrams = 0.0,
+                    carbsGrams = 0.0,
+                    fatGrams = 0.0,
+                    waterMl = deltaWaterMl
                 )
-                existing.items.toMutableList().apply { set(existingWaterIndex, updatedWater) }
-            } else {
-                val glasses = HydrationConstants.glassesConsumed(deltaWaterMl)
-                val glassText = if (glasses % 1.0 == 0.0) "${glasses.toInt()}" else "$glasses"
-                val glassSuffix = if (glasses == 1.0) "glass" else "glasses"
-                val newWaterItem = MealItem(
-                    id = interaction.id,
-                    name = "Water",
-                    emoji = "💧",
-                    portionDescription = "$glassText $glassSuffix ($deltaWaterMl ml)",
-                    grams = deltaWaterMl,
-                    macros = MacroNutrients(
-                        calories = 0,
-                        proteinGrams = 0.0,
-                        carbsGrams = 0.0,
-                        fatGrams = 0.0,
-                        waterMl = deltaWaterMl
-                    )
-                )
-                existing.items + newWaterItem
-            }
+            )
+            val updatedItems = existing.items.mergeOrStackItems(listOf(waterItem))
 
             existing.copy(
                 items = updatedItems,

@@ -228,5 +228,19 @@
     <string name="month_short_10">Oct</string>
     <string name="month_short_11">Nov</string>
     <string name="month_short_12">Dec</string>
+
+    <!-- Stats (Epic 6) -->
+    <string name="stats_range_7d">7 Days</string>
+    <string name="stats_range_30d">30 Days</string>
+    <string name="stats_metric_calories">Calories</string>
+    <string name="stats_metric_protein">Protein</string>
+    <string name="stats_metric_carbs">Carbs</string>
+    <string name="stats_metric_fat">Fat</string>
+    <string name="stats_metric_water">Water</string>
+    <string name="stats_goal_line_label">Goal: %1$s %2$s</string>
+    <string name="stats_empty_title">No Trends Yet</string>
+    <string name="stats_empty_subtitle">Log meals and hydration to visualize your progress over time.</string>
+    <string name="stats_refresh_failed">Couldn\'t refresh stats</string>
+    <string name="stats_daily_average">Daily Avg: %1$s %2$s</string>
 </resources>
 
