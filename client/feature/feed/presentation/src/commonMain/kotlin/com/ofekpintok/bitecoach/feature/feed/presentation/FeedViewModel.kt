@@ -3,6 +3,8 @@ package com.ofekpintok.bitecoach.feature.feed.presentation
 import androidx.lifecycle.ViewModel
 import androidx.lifecycle.viewModelScope
 import com.ofekpintok.bitecoach.core.common.ClockProvider
+import com.ofekpintok.bitecoach.core.common.CurrentDateProvider
+import com.ofekpintok.bitecoach.core.common.DefaultCurrentDateProvider
 import com.ofekpintok.bitecoach.core.common.TimeZoneProvider
 import com.ofekpintok.bitecoach.core.model.MacroNutrients
 import com.ofekpintok.bitecoach.core.model.MealSlot
@@ -21,6 +23,7 @@ import com.ofekpintok.bitecoach.feature.feed.domain.RescaleMealItemUseCase
 import com.ofekpintok.bitecoach.feature.feed.domain.RetrySyncUseCase
 import com.ofekpintok.bitecoach.feature.feed.domain.SyncStatus
 import com.ofekpintok.bitecoach.feature.feed.domain.UpdateMealPortionsUseCase
+import kotlinx.coroutines.ExperimentalCoroutinesApi
 import kotlinx.coroutines.channels.Channel
 import kotlinx.coroutines.flow.Flow
 import kotlinx.coroutines.flow.MutableStateFlow
@@ -28,12 +31,16 @@ import kotlinx.coroutines.flow.SharingStarted
 import kotlinx.coroutines.flow.StateFlow
 import kotlinx.coroutines.flow.collect
 import kotlinx.coroutines.flow.combine
+import kotlinx.coroutines.flow.flatMapLatest
+import kotlinx.coroutines.flow.flowOf
+import kotlinx.coroutines.flow.map
 import kotlinx.coroutines.flow.receiveAsFlow
 import kotlinx.coroutines.flow.stateIn
 import kotlinx.coroutines.flow.update
 import kotlinx.coroutines.launch
 import kotlinx.datetime.LocalDate
 
+@OptIn(ExperimentalCoroutinesApi::class)
 public class FeedViewModel(
     private val observeDailyLogUseCase: ObserveDailyLogUseCase,
     private val refreshDailyLogUseCase: RefreshDailyLogUseCase,
@@ -47,6 +54,7 @@ public class FeedViewModel(
     private val groupMealsBySlotUseCase: GroupMealsBySlotUseCase,
     private val clockProvider: ClockProvider,
     private val timeZoneProvider: TimeZoneProvider,
+    private val currentDateProvider: CurrentDateProvider = DefaultCurrentDateProvider(clockProvider, timeZoneProvider),
     dateIso: String? = null
 ) : ViewModel() {
 
@@ -60,19 +68,23 @@ public class FeedViewModel(
         val noteSheet: AddNoteSheetUiState? = null
     )
 
-    private val todayDate: LocalDate
-        get() = LocalDateUtils.currentLocalDate(clockProvider, timeZoneProvider)
+    private val parsedExplicitDate: LocalDate? = dateIso?.takeIf { it.isNotBlank() }?.let {
+        runCatching { LocalDate.parse(it) }.getOrNull()
+    }
 
-    public val mode: FeedMode = run {
-        val parsedDate = dateIso?.takeIf { it.isNotBlank() }?.let {
-            runCatching { LocalDate.parse(it) }.getOrNull()
-        }
-        val today = todayDate
-        if (parsedDate != null && parsedDate != today) {
-            FeedMode.ReadOnly(parsedDate)
-        } else {
-            FeedMode.Live(parsedDate ?: today)
-        }
+    private val initialMode: FeedMode = if (parsedExplicitDate != null) {
+        FeedMode.ReadOnly(parsedExplicitDate)
+    } else {
+        FeedMode.Live(currentDateProvider.currentDate())
+    }
+
+    public val mode: FeedMode
+        get() = uiState.value.mode
+
+    private val modeFlow: Flow<FeedMode> = if (parsedExplicitDate != null) {
+        flowOf(FeedMode.ReadOnly(parsedExplicitDate))
+    } else {
+        currentDateProvider.observeCurrentDate().map { today -> FeedMode.Live(today) }
     }
 
     private val transient = MutableStateFlow(TransientState())
@@ -81,88 +93,96 @@ public class FeedViewModel(
     private val _effects = Channel<FeedEffect>(Channel.BUFFERED)
     public val effects: Flow<FeedEffect> = _effects.receiveAsFlow()
 
-    public val uiState: StateFlow<FeedUiState> = combine(
-        observeHudUseCase(mode.date),
-        observeDailyLogUseCase(mode.date),
-        parseAndLogMealUseCase.activeParseSession,
-        transient
-    ) { hudSnapshot, dailyLog, activeSession, t ->
-        latestMeals.value = dailyLog.meals
-        val hudUi = NutritionHudUi.fromDomain(hudSnapshot, mode.date)
-        val inFlightParse = if (mode.isReadOnly) {
-            InFlightParseState.Idle
-        } else {
-            when (activeSession) {
-                ActiveParseSession.Idle -> InFlightParseState.Idle
-                is ActiveParseSession.Parsing -> InFlightParseState.Parsing(
-                    rawInput = activeSession.rawInput,
-                    statusMessage = activeSession.statusMessage
+    public val uiState: StateFlow<FeedUiState> = modeFlow
+        .flatMapLatest { currentMode ->
+            combine(
+                observeHudUseCase(currentMode.date),
+                observeDailyLogUseCase(currentMode.date),
+                parseAndLogMealUseCase.activeParseSession,
+                transient
+            ) { hudSnapshot, dailyLog, activeSession, t ->
+                latestMeals.value = dailyLog.meals
+                val hudUi = NutritionHudUi.fromDomain(hudSnapshot, currentMode.date)
+                val inFlightParse = if (currentMode.isReadOnly) {
+                    InFlightParseState.Idle
+                } else {
+                    when (activeSession) {
+                        ActiveParseSession.Idle -> InFlightParseState.Idle
+                        is ActiveParseSession.Parsing -> InFlightParseState.Parsing(
+                            rawInput = activeSession.rawInput,
+                            statusMessage = activeSession.statusMessage
+                        )
+                        is ActiveParseSession.Error -> InFlightParseState.Error(
+                            rawInput = activeSession.rawInput,
+                            errorMessage = activeSession.errorMessage
+                        )
+                    }
+                }
+                val slottedMeals = groupMealsBySlotUseCase(dailyLog.meals)
+                val tz = timeZoneProvider.currentTimeZone()
+                val activeSlot = if (!currentMode.isReadOnly) {
+                    val currentHour = com.ofekpintok.bitecoach.feature.feed.domain.LocalDateUtils.epochMillisToLocalHour(
+                        clockProvider.nowEpochMillis(),
+                        tz
+                    )
+                    MealSlot.fromLocalTime(currentHour)
+                } else {
+                    null
+                }
+                val timeline = FeedTimelineMapper.map(
+                    slottedMeals = slottedMeals,
+                    calorieGoal = hudUi.calorieGoal,
+                    totalDailyCalories = hudUi.caloriesConsumed,
+                    isToday = !currentMode.isReadOnly,
+                    isReadOnly = currentMode.isReadOnly,
+                    timeZone = tz,
+                    totalDayWaterMl = hudUi.hydration.consumedMl,
+                    waterGoalMl = hudUi.hydration.goalMl,
+                    inFlightParse = inFlightParse,
+                    activeSlot = activeSlot
                 )
-                is ActiveParseSession.Error -> InFlightParseState.Error(
-                    rawInput = activeSession.rawInput,
-                    errorMessage = activeSession.errorMessage
+                val isSending = inFlightParse is InFlightParseState.Parsing
+                val showEmptyState = dailyLog.meals.isEmpty() && inFlightParse is InFlightParseState.Idle
+                val editSheetUi = t.editSheetMeal?.let { meal ->
+                    buildEditPortionsSheetUi(
+                        meal = meal,
+                        baselineItemsById = t.editSheetBaselineItems,
+                        draftInputs = t.editSheetDraftInputs,
+                        isSaving = t.isSavingEditPortions
+                    )
+                }
+
+                FeedUiState(
+                    isLoading = false,
+                    isRefreshing = t.isRefreshing,
+                    mode = currentMode,
+                    hud = hudUi,
+                    timeline = timeline,
+                    showEmptyState = showEmptyState,
+                    inputText = t.inputText,
+                    isSending = isSending,
+                    canSend = !currentMode.isReadOnly && !isSending && t.inputText.trim().isNotEmpty(),
+                    editSheet = editSheetUi,
+                    noteSheet = t.noteSheet
                 )
             }
-        }
-        val slottedMeals = groupMealsBySlotUseCase(dailyLog.meals)
-        val tz = timeZoneProvider.currentTimeZone()
-        val activeSlot = if (!mode.isReadOnly) {
-            val currentHour = com.ofekpintok.bitecoach.feature.feed.domain.LocalDateUtils.epochMillisToLocalHour(
-                clockProvider.nowEpochMillis(),
-                tz
-            )
-            MealSlot.fromLocalTime(currentHour)
-        } else {
-            null
-        }
-        val timeline = FeedTimelineMapper.map(
-            slottedMeals = slottedMeals,
-            calorieGoal = hudUi.calorieGoal,
-            totalDailyCalories = hudUi.caloriesConsumed,
-            isToday = !mode.isReadOnly,
-            isReadOnly = mode.isReadOnly,
-            timeZone = tz,
-            totalDayWaterMl = hudUi.hydration.consumedMl,
-            waterGoalMl = hudUi.hydration.goalMl,
-            inFlightParse = inFlightParse,
-            activeSlot = activeSlot
+        }.stateIn(
+            scope = viewModelScope,
+            started = SharingStarted.WhileSubscribed(5_000),
+            initialValue = FeedUiState.initial(initialMode)
         )
-        val isSending = inFlightParse is InFlightParseState.Parsing
-        val showEmptyState = dailyLog.meals.isEmpty() && inFlightParse is InFlightParseState.Idle
-        val editSheetUi = t.editSheetMeal?.let { meal ->
-            buildEditPortionsSheetUi(
-                meal = meal,
-                baselineItemsById = t.editSheetBaselineItems,
-                draftInputs = t.editSheetDraftInputs,
-                isSaving = t.isSavingEditPortions
-            )
-        }
-
-        FeedUiState(
-            isLoading = false,
-            isRefreshing = t.isRefreshing,
-            mode = mode,
-            hud = hudUi,
-            timeline = timeline,
-            showEmptyState = showEmptyState,
-            inputText = t.inputText,
-            isSending = isSending,
-            canSend = !mode.isReadOnly && !isSending && t.inputText.trim().isNotEmpty(),
-            editSheet = editSheetUi,
-            noteSheet = t.noteSheet
-        )
-    }.stateIn(
-        scope = viewModelScope,
-        started = SharingStarted.WhileSubscribed(5_000),
-        initialValue = FeedUiState.initial(mode)
-    )
 
     init {
         refreshSilently()
-        if (!mode.isReadOnly) {
+        if (parsedExplicitDate == null) {
             viewModelScope.launch {
                 parseAndLogMealUseCase.loggedMeals.collect {
                     _effects.trySend(FeedEffect.ScrollToBottom)
+                }
+            }
+            viewModelScope.launch {
+                currentDateProvider.observeCurrentDate().collect { newDate ->
+                    refreshDailyLogUseCase(newDate)
                 }
             }
         }

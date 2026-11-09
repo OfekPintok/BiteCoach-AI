@@ -515,6 +515,55 @@ class FeedDomainTest {
         assertEquals(listOf("chat_shared", "chat_unique"), interactions.map { it.id })
     }
 
+    @Test
+    fun `MealLoggerImpl loggedMealDates emits LocalDate when ParseAndLogMealUseCase or AddWaterGlassUseCase succeeds`() = runTest {
+        val fakeRepo = FakeMealRepository(testTimeZone)
+        val fakeParser = FakeTestMealParser()
+        val nowMillis = LocalDateTime(2026, 11, 9, 14, 0, 0).toInstant(testTimeZone).toEpochMilliseconds()
+        var idSeq = 0
+
+        val parseAndLogMealUseCase = ParseAndLogMealUseCase(
+            mealParser = fakeParser,
+            mealRepository = fakeRepo,
+            idGenerator = IdGenerator { "gen_${++idSeq}" },
+            clockProvider = ClockProvider { nowMillis },
+            timeZoneProvider = TimeZoneProvider { testTimeZone }
+        )
+        val addWaterGlassUseCase = AddWaterGlassUseCase(
+            mealRepository = fakeRepo,
+            idGenerator = IdGenerator { "gen_${++idSeq}" },
+            clockProvider = ClockProvider { nowMillis },
+            timeZoneProvider = TimeZoneProvider { testTimeZone }
+        )
+        val mealLogger = MealLoggerImpl(
+            parseAndLogMealUseCase = parseAndLogMealUseCase,
+            addWaterGlassUseCase = addWaterGlassUseCase,
+            timeZoneProvider = TimeZoneProvider { testTimeZone }
+        )
+
+        mealLogger.loggedMealDates.test {
+            val waterResult = mealLogger.addWaterGlass()
+            assertTrue(waterResult.isSuccess)
+            assertEquals(LocalDate(2026, 11, 9), awaitItem())
+
+            fakeParser.nextResult = Result.success(
+                ParsedMeal(
+                    openingText = "Logged!",
+                    items = listOf(
+                        ParsedMealItem("Apple", "🍎", "1 unit", 150, MacroNutrients(80, 0.0, 20.0, 0.0, 0))
+                    ),
+                    totals = MacroNutrients(80, 0.0, 20.0, 0.0, 0),
+                    coachTip = "Good fruit"
+                )
+            )
+            val mealResult = mealLogger.logFromText("1 apple")
+            assertTrue(mealResult.isSuccess)
+            assertEquals(LocalDate(2026, 11, 9), awaitItem())
+
+            cancelAndIgnoreRemainingEvents()
+        }
+    }
+
     private fun emptyMeal(clientId: String, timestampEpochMillis: Long): Meal = Meal(
         clientId = clientId,
         timestampEpochMillis = timestampEpochMillis,

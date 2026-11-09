@@ -24,6 +24,13 @@ public data class MealItem(
     val macros: MacroNutrients
 )
 
+public fun MealItem.isWaterItem(): Boolean {
+    return (macros.calories == 0 && macros.waterMl > 0) ||
+        name.equals("water", ignoreCase = true) ||
+        name.contains("water", ignoreCase = true) ||
+        emoji == "💧"
+}
+
 public data class MealChatInteraction(
     val id: String,
     val rawInput: String,

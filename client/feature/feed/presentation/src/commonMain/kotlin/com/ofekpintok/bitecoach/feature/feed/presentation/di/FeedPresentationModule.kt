@@ -28,7 +28,7 @@ public val feedPresentationModule: Module = module {
     factory { AddWaterGlassUseCase(get(), get(), get()) }
     factory { RetrySyncUseCase(get()) }
     factory { GroupMealsBySlotUseCase(get()) }
-    single<MealLogger> { MealLoggerImpl(get(), get()) }
+    single<MealLogger> { MealLoggerImpl(get(), get(), get()) }
 
     viewModel { params ->
         FeedViewModel(
@@ -44,6 +44,7 @@ public val feedPresentationModule: Module = module {
             groupMealsBySlotUseCase = get(),
             clockProvider = get(),
             timeZoneProvider = get(),
+            currentDateProvider = get(),
             dateIso = params.getOrNull()
         )
     }

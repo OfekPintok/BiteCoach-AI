@@ -56,6 +56,7 @@ import com.ofekpintok.bitecoach.core.navigation.ProfileMode
 import com.ofekpintok.bitecoach.core.navigation.SettingsKey
 import com.ofekpintok.bitecoach.core.navigation.StatsKey
 import com.ofekpintok.bitecoach.feature.auth.ui.AuthRoute
+import com.ofekpintok.bitecoach.feature.feed.api.MealLogger
 import com.ofekpintok.bitecoach.feature.feed.ui.FeedRoute
 import com.ofekpintok.bitecoach.feature.history.api.HistoryDrawerSlot
 import com.ofekpintok.bitecoach.feature.onboarding.ui.OnboardingRoute
@@ -78,10 +79,17 @@ public fun App(
     val startResolver = remember(koinScope) { koinScope.getOrNull<AppStartResolver>() }
     val suggestionsSlot = remember(koinScope) { koinScope.getOrNull<QuickSuggestionsSlot>() }
     val historyDrawerSlot = remember(koinScope) { koinScope.getOrNull<HistoryDrawerSlot>() }
-    val drawerNavigationHandler = remember(navigator) { ShellDrawerNavigationHandler(navigator) }
+    val mealLogger = remember(koinScope) { koinScope.getOrNull<MealLogger>() }
+    val coroutineScope = rememberCoroutineScope()
+    val drawerNavigationHandler = remember(navigator, mealLogger, coroutineScope) {
+        ShellDrawerNavigationHandler(
+            navigator = navigator,
+            loggedMealDates = mealLogger?.loggedMealDates,
+            scope = coroutineScope
+        )
+    }
     val activeSelectedDateIso by drawerNavigationHandler.activeSelectedDateIso.collectAsState(initial = null)
     val drawerState = rememberDrawerState(initialValue = DrawerValue.Closed)
-    val coroutineScope = rememberCoroutineScope()
 
     val resolvedStart = if (startResolver != null) {
         startResolver.observeStartDestination().collectAsState(initial = null).value

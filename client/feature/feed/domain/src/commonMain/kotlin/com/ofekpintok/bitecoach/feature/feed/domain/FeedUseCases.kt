@@ -19,6 +19,8 @@ import kotlinx.coroutines.flow.StateFlow
 import kotlinx.coroutines.flow.asStateFlow
 import kotlinx.coroutines.flow.combine
 import kotlinx.coroutines.flow.flow
+import kotlinx.coroutines.flow.map
+import kotlinx.coroutines.flow.merge
 import kotlinx.coroutines.flow.receiveAsFlow
 import kotlinx.coroutines.sync.Mutex
 import kotlinx.coroutines.sync.withLock
@@ -404,6 +406,9 @@ public class AddWaterGlassUseCase(
     private val clockProvider: ClockProvider,
     private val timeZoneProvider: TimeZoneProvider = TimeZoneProvider { kotlinx.datetime.TimeZone.currentSystemDefault() }
 ) {
+    private val _loggedWater = Channel<Meal>(Channel.BUFFERED)
+    public val loggedWater: Flow<Meal> = _loggedWater.receiveAsFlow()
+
     public suspend operator fun invoke(
         date: LocalDate? = null,
         isReadOnly: Boolean = false
@@ -427,20 +432,34 @@ public class AddWaterGlassUseCase(
             timestampEpochMillis = now
         )
 
-        return if (activeMeal != null) {
+        val result = if (activeMeal != null) {
             mealRepository.appendMealWater(
                 clientId = activeMeal.clientId,
                 deltaWaterMl = HydrationConstants.WATER_GLASS_ML,
                 interaction = interaction
             )
         } else {
+            val waterItem = MealItem(
+                id = interaction.id,
+                name = "Water",
+                emoji = "💧",
+                portionDescription = "1 glass (${HydrationConstants.WATER_GLASS_ML} ml)",
+                grams = HydrationConstants.WATER_GLASS_ML,
+                macros = MacroNutrients(
+                    calories = 0,
+                    proteinGrams = 0.0,
+                    carbsGrams = 0.0,
+                    fatGrams = 0.0,
+                    waterMl = HydrationConstants.WATER_GLASS_ML
+                )
+            )
             val waterMeal = Meal(
                 clientId = idGenerator.newId(),
                 serverId = null,
                 timestampEpochMillis = now,
                 rawInput = "+1 glass of water",
                 openingText = "Logged 1 glass of water. Stay hydrated! 💧",
-                items = emptyList(),
+                items = listOf(waterItem),
                 totals = MacroNutrients(
                     calories = 0,
                     proteinGrams = 0.0,
@@ -456,6 +475,10 @@ public class AddWaterGlassUseCase(
             )
             mealRepository.saveOptimisticMeal(waterMeal)
         }
+        result.onSuccess { saved ->
+            _loggedWater.trySend(saved)
+        }
+        return result
     }
 }
 
@@ -489,8 +512,18 @@ public class GroupMealsBySlotUseCase(
 
 public class MealLoggerImpl(
     private val parseAndLogMealUseCase: ParseAndLogMealUseCase,
-    private val addWaterGlassUseCase: AddWaterGlassUseCase
+    private val addWaterGlassUseCase: AddWaterGlassUseCase,
+    private val timeZoneProvider: TimeZoneProvider = TimeZoneProvider { kotlinx.datetime.TimeZone.currentSystemDefault() }
 ) : MealLogger {
+    override val loggedMealDates: Flow<LocalDate> = merge(
+        parseAndLogMealUseCase.loggedMeals.map {
+            LocalDateUtils.epochMillisToLocalDate(it.timestampEpochMillis, timeZoneProvider.currentTimeZone())
+        },
+        addWaterGlassUseCase.loggedWater.map {
+            LocalDateUtils.epochMillisToLocalDate(it.timestampEpochMillis, timeZoneProvider.currentTimeZone())
+        }
+    )
+
     override suspend fun logFromText(rawText: String): Result<Unit> =
         parseAndLogMealUseCase(rawText, isReadOnly = false).map { }
 

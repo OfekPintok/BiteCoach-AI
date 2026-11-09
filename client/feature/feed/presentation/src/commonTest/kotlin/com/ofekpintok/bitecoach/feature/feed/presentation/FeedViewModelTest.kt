@@ -7,8 +7,10 @@ import com.ofekpintok.bitecoach.core.aiparser.ParsedMeal
 import com.ofekpintok.bitecoach.core.aiparser.ParsedMealItem
 import com.ofekpintok.bitecoach.core.common.AppException
 import com.ofekpintok.bitecoach.core.common.ClockProvider
+import com.ofekpintok.bitecoach.core.common.CurrentDateProvider
 import com.ofekpintok.bitecoach.core.common.IdGenerator
 import com.ofekpintok.bitecoach.core.common.TimeZoneProvider
+import com.ofekpintok.bitecoach.core.testing.FakeCurrentDateProvider
 import com.ofekpintok.bitecoach.core.model.DailyGoals
 import com.ofekpintok.bitecoach.core.model.HydrationConstants
 import com.ofekpintok.bitecoach.core.model.MacroNutrients
@@ -77,6 +79,77 @@ class FeedViewModelTest {
     @AfterTest
     fun tearDown() {
         Dispatchers.resetMain()
+    }
+
+    @Test
+    fun `live mode rolls over at midnight and switches HUD to today while preserving input draft`() = runTest {
+        val env = TestEnv()
+        val initialDate = LocalDate(2026, 5, 6)
+        val nextDate = LocalDate(2026, 5, 7)
+
+        val initialMeal = Meal(
+            clientId = "meal-yesterday",
+            serverId = "srv-1",
+            timestampEpochMillis = todayEpochMillis,
+            rawInput = "Late snack",
+            openingText = "Logged",
+            items = listOf(MealItem("item-1", "Snack", "🍎", "1 apple", 100, MacroNutrients(150, 1.0, 30.0, 0.0, 0))),
+            totals = MacroNutrients(150, 1.0, 30.0, 0.0, 0),
+            coachTip = "Eat well",
+            note = null,
+            source = MealSource.AI,
+            syncStatus = SyncStatus.SYNCED
+        )
+        env.repo.saveOptimisticMeal(initialMeal)
+
+        val vm = env.createViewModel()
+
+        vm.uiState.test {
+            val initial = awaitItem()
+            assertTrue(initial.isLoading)
+
+            val loaded = awaitItem()
+            assertEquals(initialDate, loaded.mode.date)
+            assertEquals(150, loaded.hud.caloriesConsumed)
+
+            vm.onAction(FeedAction.InputChanged("Draft meal message"))
+            val draftState = awaitItem()
+            assertEquals("Draft meal message", draftState.inputText)
+
+            env.dateProvider.emitDate(nextDate)
+
+            val rolledOver = awaitItem()
+            assertEquals(nextDate, rolledOver.mode.date)
+            assertEquals(0, rolledOver.hud.caloriesConsumed)
+            assertEquals("Draft meal message", rolledOver.inputText)
+            assertTrue(rolledOver.showEmptyState)
+
+            cancelAndIgnoreRemainingEvents()
+        }
+    }
+
+    @Test
+    fun `historical ReadOnly mode does not roll over when midnight strikes`() = runTest {
+        val env = TestEnv()
+        val historicalDate = LocalDate(2026, 5, 4)
+        val vm = env.createViewModel(dateIso = "2026-05-04")
+
+        vm.uiState.test {
+            val initial = awaitItem()
+            assertTrue(initial.isLoading)
+
+            val loaded = awaitItem()
+            assertEquals(historicalDate, loaded.mode.date)
+            assertTrue(loaded.mode.isReadOnly)
+
+            env.dateProvider.emitDate(LocalDate(2026, 5, 7))
+
+            expectNoEvents()
+            assertEquals(historicalDate, vm.uiState.value.mode.date)
+            assertTrue(vm.uiState.value.mode.isReadOnly)
+
+            cancelAndIgnoreRemainingEvents()
+        }
     }
 
     @Test
@@ -397,6 +470,7 @@ class FeedViewModelTest {
         private val idGen = IdGenerator { "id_${++idSeq}" }
         private val clock = ClockProvider { todayEpochMillis }
         private val tzProvider = TimeZoneProvider { testTimeZone }
+        val dateProvider = FakeCurrentDateProvider(LocalDate(2026, 5, 6))
         private val goalsProvider = object : DailyGoalsProvider {
             override fun observeDailyGoals(): Flow<DailyGoals?> = flowOf(
                 DailyGoals(
@@ -442,6 +516,7 @@ class FeedViewModelTest {
                 groupMealsBySlotUseCase = GroupMealsBySlotUseCase(tzProvider),
                 clockProvider = clock,
                 timeZoneProvider = tzProvider,
+                currentDateProvider = dateProvider,
                 dateIso = dateIso
             )
         }

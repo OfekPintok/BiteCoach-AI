@@ -6,6 +6,7 @@ import com.ofekpintok.bitecoach.feature.feed.domain.MealChatInteraction
 import com.ofekpintok.bitecoach.feature.feed.domain.MealItem
 import com.ofekpintok.bitecoach.feature.feed.domain.SlottedMeals
 import com.ofekpintok.bitecoach.feature.feed.domain.SyncStatus
+import com.ofekpintok.bitecoach.feature.feed.domain.isWaterItem
 import kotlinx.datetime.TimeZone
 import kotlinx.datetime.toLocalDateTime
 import kotlin.time.ExperimentalTime
@@ -147,12 +148,7 @@ public object FeedTimelineMapper {
         return timeline
     }
 
-    private fun isWaterItem(item: MealItem): Boolean {
-        return (item.macros.calories == 0 && item.macros.waterMl > 0) ||
-            item.name.equals("water", ignoreCase = true) ||
-            item.name.contains("water", ignoreCase = true) ||
-            item.emoji == "💧"
-    }
+    private fun isWaterItem(item: MealItem): Boolean = item.isWaterItem()
 
     public fun formatLocalTime(epochMillis: Long, timeZone: TimeZone): String {
         val ldt = Instant.fromEpochMilliseconds(epochMillis).toLocalDateTime(timeZone)

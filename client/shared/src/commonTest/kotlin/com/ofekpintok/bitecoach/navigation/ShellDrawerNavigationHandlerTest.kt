@@ -7,7 +7,10 @@ import com.ofekpintok.bitecoach.core.navigation.ProfileKey
 import com.ofekpintok.bitecoach.core.navigation.SettingsKey
 import com.ofekpintok.bitecoach.di.sharedCoreModules
 import com.ofekpintok.bitecoach.feature.history.api.HistoryDrawerSlot
+import kotlinx.coroutines.flow.MutableSharedFlow
+import kotlinx.coroutines.test.runCurrent
 import kotlinx.coroutines.test.runTest
+import kotlinx.datetime.LocalDate
 import org.koin.dsl.koinApplication
 import kotlin.test.Test
 import kotlin.test.assertEquals
@@ -16,6 +19,7 @@ import kotlin.test.assertNotNull
 import kotlin.test.assertNull
 import kotlin.test.assertTrue
 
+@OptIn(kotlinx.coroutines.ExperimentalCoroutinesApi::class)
 class ShellDrawerNavigationHandlerTest {
 
     @Test
@@ -74,5 +78,67 @@ class ShellDrawerNavigationHandlerTest {
         } finally {
             koinApp.close()
         }
+    }
+
+    @Test
+    fun `loggedMealDates triggers navigation to live Today when currently on historical LogKey`() = runTest {
+        val navigator = AppNavigator()
+        navigator.switchTopLevel(LogKey(dateIso = "2026-11-08"))
+        assertTrue((navigator.currentKey.value as LogKey).isReadOnly)
+
+        val mealDatesFlow = MutableSharedFlow<LocalDate>(extraBufferCapacity = 1)
+        val handler = ShellDrawerNavigationHandler(
+            navigator = navigator,
+            loggedMealDates = mealDatesFlow,
+            scope = backgroundScope
+        )
+        runCurrent()
+
+        mealDatesFlow.emit(LocalDate(2026, 11, 9))
+        runCurrent()
+
+        assertEquals(LogKey(dateIso = null), navigator.currentKey.value)
+        assertFalse((navigator.currentKey.value as LogKey).isReadOnly)
+        handler.cancel()
+    }
+
+    @Test
+    fun `loggedMealDates does not re-navigate if already on live Today`() = runTest {
+        val navigator = AppNavigator()
+        navigator.switchTopLevel(LogKey(dateIso = null))
+
+        val mealDatesFlow = MutableSharedFlow<LocalDate>(extraBufferCapacity = 1)
+        val handler = ShellDrawerNavigationHandler(
+            navigator = navigator,
+            loggedMealDates = mealDatesFlow,
+            scope = backgroundScope
+        )
+        runCurrent()
+
+        mealDatesFlow.emit(LocalDate(2026, 11, 9))
+        runCurrent()
+
+        assertEquals(LogKey(dateIso = null), navigator.currentKey.value)
+        handler.cancel()
+    }
+
+    @Test
+    fun `loggedMealDates does not navigate away if on non-LogKey screen`() = runTest {
+        val navigator = AppNavigator()
+        navigator.switchTopLevel(SettingsKey)
+
+        val mealDatesFlow = MutableSharedFlow<LocalDate>(extraBufferCapacity = 1)
+        val handler = ShellDrawerNavigationHandler(
+            navigator = navigator,
+            loggedMealDates = mealDatesFlow,
+            scope = backgroundScope
+        )
+        runCurrent()
+
+        mealDatesFlow.emit(LocalDate(2026, 11, 9))
+        runCurrent()
+
+        assertEquals(SettingsKey, navigator.currentKey.value)
+        handler.cancel()
     }
 }
