@@ -24,6 +24,13 @@ public data class MealItem(
     val macros: MacroNutrients
 )
 
+public data class MealChatInteraction(
+    val id: String,
+    val rawInput: String,
+    val openingText: String,
+    val timestampEpochMillis: Long
+)
+
 public data class Meal(
     val clientId: String,
     val serverId: String? = null,
@@ -35,8 +42,12 @@ public data class Meal(
     val coachTip: String,
     val note: String? = null,
     val source: MealSource = MealSource.AI,
-    val syncStatus: SyncStatus = SyncStatus.PENDING
-)
+    val syncStatus: SyncStatus = SyncStatus.PENDING,
+    val chatInteractions: List<MealChatInteraction> = emptyList()
+) {
+    public val uniqueChatInteractions: List<MealChatInteraction>
+        get() = chatInteractions.distinctBy { it.id }
+}
 
 public data class DailyLog(
     val date: LocalDate,

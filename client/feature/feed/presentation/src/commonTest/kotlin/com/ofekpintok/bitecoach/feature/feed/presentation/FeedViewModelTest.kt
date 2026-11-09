@@ -12,6 +12,7 @@ import com.ofekpintok.bitecoach.core.common.TimeZoneProvider
 import com.ofekpintok.bitecoach.core.model.DailyGoals
 import com.ofekpintok.bitecoach.core.model.HydrationConstants
 import com.ofekpintok.bitecoach.core.model.MacroNutrients
+import com.ofekpintok.bitecoach.core.model.MealSlot
 import com.ofekpintok.bitecoach.feature.feed.domain.AddMealNoteUseCase
 import com.ofekpintok.bitecoach.feature.feed.domain.AddWaterGlassUseCase
 import com.ofekpintok.bitecoach.feature.feed.domain.DailyLog
@@ -19,6 +20,7 @@ import com.ofekpintok.bitecoach.feature.feed.domain.GroupMealsBySlotUseCase
 import com.ofekpintok.bitecoach.feature.feed.domain.HydrationRepository
 import com.ofekpintok.bitecoach.feature.feed.domain.LocalDateUtils
 import com.ofekpintok.bitecoach.feature.feed.domain.Meal
+import com.ofekpintok.bitecoach.feature.feed.domain.MealChatInteraction
 import com.ofekpintok.bitecoach.feature.feed.domain.MealItem
 import com.ofekpintok.bitecoach.feature.feed.domain.MealRepository
 import com.ofekpintok.bitecoach.feature.feed.domain.MealSource
@@ -142,17 +144,19 @@ class FeedViewModelTest {
             assertFalse(finalState.showEmptyState)
 
             // Verify exact timeline ordering:
-            // [SlotHeader, UserMessage, AiOpening, FoodItem_1, FoodItem_2, MealSummary, CoachTip, LoggedRow]
+            // [SlotHeader, UserMessage, AiOpening, UnifiedMealCard, CoachTip]
             val timeline = finalState.timeline
-            assertEquals(8, timeline.size)
+            assertEquals(5, timeline.size)
             assertIs<FeedItemUi.SlotHeader>(timeline[0])
             assertIs<FeedItemUi.UserMessage>(timeline[1])
             assertIs<FeedItemUi.AiOpening>(timeline[2])
-            assertIs<FeedItemUi.FoodItem>(timeline[3])
-            assertIs<FeedItemUi.FoodItem>(timeline[4])
-            assertIs<FeedItemUi.MealSummary>(timeline[5])
-            assertIs<FeedItemUi.CoachTip>(timeline[6])
-            assertIs<FeedItemUi.LoggedRow>(timeline[7])
+            assertIs<FeedItemUi.UnifiedMealCard>(timeline[3])
+            val card = timeline[3] as FeedItemUi.UnifiedMealCard
+            assertEquals(2, card.items.size)
+            assertEquals("Honeycrisp Apple (x2)", card.items[0].name)
+            assertEquals("Fresh Drip Coffee", card.items[1].name)
+            assertEquals(195, card.totals.calories)
+            assertIs<FeedItemUi.CoachTip>(timeline[4])
 
             cancelAndIgnoreRemainingEvents()
         }
@@ -210,7 +214,7 @@ class FeedViewModelTest {
 
             val recoveredState = expectMostRecentItem()
             assertTrue(recoveredState.timeline.none { it is FeedItemUi.ParseError })
-            assertTrue(recoveredState.timeline.any { it is FeedItemUi.MealSummary })
+            assertTrue(recoveredState.timeline.any { it is FeedItemUi.UnifiedMealCard })
             cancelAndIgnoreRemainingEvents()
         }
     }
@@ -250,7 +254,7 @@ class FeedViewModelTest {
             vm.onAction(FeedAction.OpenEditPortions("meal_apple"))
             val sheetOpen = awaitItem()
             assertNotNull(sheetOpen.editSheet)
-            assertEquals(190, sheetOpen.editSheet?.previewTotals?.calories)
+            assertEquals(190, sheetOpen.editSheet.previewTotals.calories)
 
             // Halve the portion to 180g -> live preview totals become 95 kcal
             vm.onAction(FeedAction.UpdatePortionGrams("item_1", "180"))
@@ -270,7 +274,7 @@ class FeedViewModelTest {
     }
 
     @Test
-    fun `AddWaterGlass increments hydration segment optimistically without calling parser or adding fake Meal`() = runTest {
+    fun `AddWaterGlass increments hydration segment and adds WaterItem to meal slot without calling parser`() = runTest {
         val env = TestEnv()
         val vm = env.createViewModel()
 
@@ -285,8 +289,9 @@ class FeedViewModelTest {
             val afterGlass = expectMostRecentItem()
             assertEquals(1, afterGlass.hud.hydration.filledSegments)
             assertEquals(250, afterGlass.hud.hydration.consumedMl)
-            assertTrue(afterGlass.timeline.isEmpty())
-            assertTrue(afterGlass.showEmptyState)
+            assertFalse(afterGlass.showEmptyState)
+            val card = afterGlass.timeline.filterIsInstance<FeedItemUi.UnifiedMealCard>().single()
+            assertEquals(250, card.totals.waterMl)
             assertEquals(0, env.parser.callCount)
             cancelAndIgnoreRemainingEvents()
         }
@@ -317,7 +322,7 @@ class FeedViewModelTest {
         val vm = env.createViewModel()
         val mealLogger = com.ofekpintok.bitecoach.feature.feed.domain.MealLoggerImpl(
             parseAndLogMealUseCase = env.parseAndLogMealUseCase,
-            addWaterGlassUseCase = AddWaterGlassUseCase(env.hydrationRepo)
+            addWaterGlassUseCase = env.addWaterGlassUseCase
         )
 
         vm.uiState.test {
@@ -330,7 +335,7 @@ class FeedViewModelTest {
 
             val finalState = expectMostRecentItem()
             assertFalse(finalState.showEmptyState)
-            assertTrue(finalState.timeline.any { it is FeedItemUi.MealSummary })
+            assertTrue(finalState.timeline.any { it is FeedItemUi.UnifiedMealCard })
             cancelAndIgnoreRemainingEvents()
         }
 
@@ -368,8 +373,8 @@ class FeedViewModelTest {
             assertTrue(loaded.mode.isReadOnly)
             assertFalse(loaded.canSend)
 
-            val summary = loaded.timeline.filterIsInstance<FeedItemUi.MealSummary>().single()
-            assertFalse(summary.isEditable)
+            val card = loaded.timeline.filterIsInstance<FeedItemUi.UnifiedMealCard>().single()
+            assertFalse(card.isEditable)
 
             // Mutation actions should be ignored in ReadOnly mode
             vm.onAction(FeedAction.InputChanged("should not change"))
@@ -420,6 +425,7 @@ class FeedViewModelTest {
             }
         }
         val parseAndLogMealUseCase = ParseAndLogMealUseCase(parser, repo, idGen, clock)
+        val addWaterGlassUseCase = AddWaterGlassUseCase(repo, idGen, clock)
 
         fun createViewModel(dateIso: String? = null): FeedViewModel {
             val rescale = RescaleMealItemUseCase()
@@ -431,7 +437,7 @@ class FeedViewModelTest {
                 rescaleMealItemUseCase = rescale,
                 updateMealPortionsUseCase = UpdateMealPortionsUseCase(repo, rescale),
                 addMealNoteUseCase = AddMealNoteUseCase(repo),
-                addWaterGlassUseCase = AddWaterGlassUseCase(hydrationRepo),
+                addWaterGlassUseCase = addWaterGlassUseCase,
                 retrySyncUseCase = RetrySyncUseCase(repo),
                 groupMealsBySlotUseCase = GroupMealsBySlotUseCase(tzProvider),
                 clockProvider = clock,
@@ -532,6 +538,56 @@ class FeedViewModelTest {
         }
 
         override suspend fun getMealByClientId(clientId: String): Meal? = state.value[clientId]
+
+        override suspend fun getActiveMealForSlot(date: LocalDate, slot: MealSlot): Meal? {
+            return state.value.values
+                .filter {
+                    val mDate = LocalDateUtils.epochMillisToLocalDate(it.timestampEpochMillis, timeZone)
+                    val mSlot = MealSlot.fromLocalTime(LocalDateUtils.epochMillisToLocalHour(it.timestampEpochMillis, timeZone))
+                    mDate == date && mSlot == slot
+                }
+                .maxByOrNull { it.timestampEpochMillis }
+        }
+
+        override suspend fun appendMealItems(
+            clientId: String,
+            newItems: List<MealItem>,
+            newTotals: MacroNutrients,
+            interaction: MealChatInteraction,
+            latestCoachTip: String
+        ): Result<Meal> {
+            val existing = state.value[clientId]
+                ?: return Result.failure(AppException.ValidationException("Not found"))
+            val updated = existing.copy(
+                items = existing.items + newItems,
+                totals = existing.totals + newTotals,
+                rawInput = existing.rawInput + "\n" + interaction.rawInput,
+                openingText = interaction.openingText,
+                coachTip = if (latestCoachTip.isNotBlank()) latestCoachTip else existing.coachTip,
+                chatInteractions = existing.chatInteractions + interaction,
+                syncStatus = SyncStatus.SYNCED
+            )
+            state.update { it + (clientId to updated) }
+            return Result.success(updated)
+        }
+
+        override suspend fun appendMealWater(
+            clientId: String,
+            deltaWaterMl: Int,
+            interaction: MealChatInteraction
+        ): Result<Meal> {
+            val existing = state.value[clientId]
+                ?: return Result.failure(AppException.ValidationException("Not found"))
+            val updated = existing.copy(
+                totals = existing.totals.copy(waterMl = existing.totals.waterMl + deltaWaterMl),
+                rawInput = existing.rawInput + "\n" + interaction.rawInput,
+                openingText = interaction.openingText,
+                chatInteractions = existing.chatInteractions + interaction,
+                syncStatus = SyncStatus.SYNCED
+            )
+            state.update { it + (clientId to updated) }
+            return Result.success(updated)
+        }
 
         override suspend fun clearLocalMeals() {
             state.value = emptyMap()

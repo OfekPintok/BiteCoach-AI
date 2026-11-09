@@ -1,11 +1,19 @@
 package com.ofekpintok.bitecoach.feature.feed.ui
 
+import androidx.compose.animation.AnimatedVisibility
+import androidx.compose.animation.core.Animatable
+import androidx.compose.animation.core.FastOutSlowInEasing
 import androidx.compose.animation.core.animateFloat
+import androidx.compose.animation.core.animateIntAsState
 import androidx.compose.animation.core.infiniteRepeatable
 import androidx.compose.animation.core.LinearEasing
 import androidx.compose.animation.core.RepeatMode
 import androidx.compose.animation.core.tween
 import androidx.compose.animation.core.rememberInfiniteTransition
+import androidx.compose.animation.expandVertically
+import androidx.compose.animation.fadeIn
+import androidx.compose.animation.fadeOut
+import androidx.compose.animation.shrinkVertically
 import androidx.compose.foundation.BorderStroke
 import androidx.compose.foundation.Canvas
 import androidx.compose.foundation.background
@@ -52,7 +60,9 @@ import androidx.compose.material3.rememberModalBottomSheetState
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.getValue
+import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
+import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
@@ -60,6 +70,8 @@ import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.graphics.SolidColor
 import androidx.compose.ui.graphics.StrokeCap
 import androidx.compose.ui.graphics.drawscope.Stroke
+import androidx.compose.ui.graphics.graphicsLayer
+import androidx.compose.ui.graphics.lerp
 import androidx.compose.ui.text.TextStyle
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.input.ImeAction
@@ -88,6 +100,7 @@ import com.ofekpintok.bitecoach.core.designsystem.resources.feed_add_note_counte
 import com.ofekpintok.bitecoach.core.designsystem.resources.feed_add_note_placeholder
 import com.ofekpintok.bitecoach.core.designsystem.resources.feed_add_note_save
 import com.ofekpintok.bitecoach.core.designsystem.resources.feed_add_note_title
+import com.ofekpintok.bitecoach.core.designsystem.resources.feed_auto_saved
 import com.ofekpintok.bitecoach.core.designsystem.resources.feed_coach_tip_badge
 import com.ofekpintok.bitecoach.core.designsystem.resources.feed_edit_portions_save
 import com.ofekpintok.bitecoach.core.designsystem.resources.feed_edit_portions_subtitle
@@ -136,8 +149,10 @@ import com.ofekpintok.bitecoach.core.designsystem.resources.feed_summary_kcal_un
 import com.ofekpintok.bitecoach.core.designsystem.resources.feed_summary_macro_breakdown
 import com.ofekpintok.bitecoach.core.designsystem.resources.feed_summary_remaining_kcal_format
 import com.ofekpintok.bitecoach.core.designsystem.resources.feed_summary_title_format
+import com.ofekpintok.bitecoach.core.designsystem.resources.feed_remaining_today_format
 import com.ofekpintok.bitecoach.core.designsystem.resources.feed_sync_failed_retry
 import com.ofekpintok.bitecoach.core.designsystem.resources.feed_sync_pending
+import com.ofekpintok.bitecoach.core.designsystem.resources.feed_total_energy_format
 import com.ofekpintok.bitecoach.core.model.HydrationConstants
 import com.ofekpintok.bitecoach.core.model.MacroCalorieRatio
 import com.ofekpintok.bitecoach.core.model.MacroNutrients
@@ -211,13 +226,7 @@ public fun FeedRoute(
 
     LaunchedEffect(uiState.isSending, uiState.timeline.size) {
         if (uiState.isSending && uiState.timeline.isNotEmpty()) {
-            val targetIndex = uiState.timeline.size
-            if (targetIndex > 0) {
-                // Wait for keyboard dismissal (approx 300ms) and view inflation to settle 
-                // to avoid scroll conflicts and main thread jank.
-                kotlinx.coroutines.delay(600)
-                listState.animateScrollToItem(targetIndex)
-            }
+            listState.animateScrollToItem(uiState.timeline.size - 1)
         }
     }
 
@@ -310,6 +319,19 @@ public fun FeedScreen(
                             )
                             is FeedItemUi.AiOpening -> AiOpeningRow(
                                 text = feedItem.text
+                            )
+                            is FeedItemUi.UnifiedMealCard -> UnifiedMealCard(
+                                item = feedItem,
+                                onEditPortionsClick = {
+                                    onAction(FeedAction.OpenEditPortions(feedItem.mealClientId))
+                                },
+                                onAddNoteClick = {
+                                    onAction(FeedAction.OpenAddNote(feedItem.mealClientId))
+                                },
+                                onRetrySyncClick = {
+                                    onAction(FeedAction.RetrySync(feedItem.mealClientId))
+                                },
+                                modifier = Modifier.padding(start = 42.dp)
                             )
                             is FeedItemUi.FoodItem -> FoodItemCard(
                                 item = feedItem.item,
@@ -686,16 +708,17 @@ private fun SlotHeaderRow(
     Box(
         modifier = modifier
             .fillMaxWidth()
-            .padding(vertical = 4.dp),
+            .padding(vertical = 6.dp),
         contentAlignment = Alignment.Center
     ) {
         Surface(
             shape = RoundedCornerShape(999.dp),
-            color = StitchSlotPillBg
+            color = Color(0xFFF1F5F9),
+            border = BorderStroke(1.dp, Color(0xFFE2E8F0))
         ) {
             Text(
                 text = text,
-                color = BiteCoachColors.TextPrimary,
+                color = BiteCoachColors.TextSecondary,
                 fontSize = 11.sp,
                 fontWeight = FontWeight.Bold,
                 letterSpacing = 0.6.sp,
@@ -795,6 +818,417 @@ private fun AiOpeningRow(
                 lineHeight = 20.sp,
                 modifier = Modifier.padding(horizontal = 14.dp, vertical = 12.dp)
             )
+        }
+    }
+}
+
+@Composable
+private fun MealHydrationRow(
+    waterMl: Int,
+    modifier: Modifier = Modifier
+) {
+    var previousWaterMl by remember { mutableStateOf(waterMl) }
+    val pulseAnim = remember { Animatable(0f) }
+
+    LaunchedEffect(waterMl) {
+        if (waterMl > previousWaterMl) {
+            pulseAnim.snapTo(1f)
+            pulseAnim.animateTo(
+                targetValue = 0f,
+                animationSpec = tween(durationMillis = 850, easing = FastOutSlowInEasing)
+            )
+        }
+        previousWaterMl = waterMl
+    }
+
+    val animatedWaterMl by animateIntAsState(
+        targetValue = waterMl,
+        animationSpec = tween(durationMillis = 500, easing = FastOutSlowInEasing),
+        label = "mealWaterMlCounter"
+    )
+
+    val bgColor = lerp(Color(0xFFF0F9FF), Color(0xFFBAE6FD), pulseAnim.value)
+    val borderColor = lerp(Color(0xFFBAE6FD), Color(0xFF0284C7), pulseAnim.value)
+    val iconScale = 1f + (0.3f * pulseAnim.value)
+
+    Surface(
+        modifier = modifier.fillMaxWidth(),
+        shape = RoundedCornerShape(10.dp),
+        color = bgColor,
+        border = BorderStroke(1.dp, borderColor)
+    ) {
+        Row(
+            modifier = Modifier.padding(horizontal = 12.dp, vertical = 8.dp),
+            verticalAlignment = Alignment.CenterVertically,
+            horizontalArrangement = Arrangement.SpaceBetween
+        ) {
+            Row(verticalAlignment = Alignment.CenterVertically) {
+                Icon(
+                    imageVector = BiteCoachIcons.WaterDrop,
+                    contentDescription = null,
+                    tint = Color(0xFF0284C7),
+                    modifier = Modifier
+                        .size(16.dp)
+                        .graphicsLayer(scaleX = iconScale, scaleY = iconScale)
+                )
+                Spacer(modifier = Modifier.width(6.dp))
+                Text(
+                    text = "Meal Hydration",
+                    color = Color(0xFF0369A1),
+                    fontSize = 12.sp,
+                    fontWeight = FontWeight.Bold
+                )
+                if (pulseAnim.value > 0.05f) {
+                    Spacer(modifier = Modifier.width(6.dp))
+                    Surface(
+                        shape = RoundedCornerShape(999.dp),
+                        color = Color(0xFF0284C7)
+                    ) {
+                        Text(
+                            text = "+${HydrationConstants.WATER_GLASS_ML} ml",
+                            color = Color.White,
+                            fontSize = 10.sp,
+                            fontWeight = FontWeight.ExtraBold,
+                            modifier = Modifier.padding(horizontal = 6.dp, vertical = 2.dp)
+                        )
+                    }
+                }
+            }
+            val glasses = HydrationConstants.glassesConsumed(animatedWaterMl)
+            val glassSuffix = if (glasses == 1.0) "glass" else "glasses"
+            val glassText = if (glasses % 1.0 == 0.0) "${glasses.toInt()}" else "$glasses"
+            Text(
+                text = "$animatedWaterMl ml (~$glassText $glassSuffix)",
+                color = Color(0xFF0369A1),
+                fontSize = 12.sp,
+                fontWeight = FontWeight.SemiBold
+            )
+        }
+    }
+}
+
+@Composable
+public fun UnifiedMealCard(
+    item: FeedItemUi.UnifiedMealCard,
+    onEditPortionsClick: () -> Unit,
+    onAddNoteClick: () -> Unit,
+    onRetrySyncClick: () -> Unit,
+    modifier: Modifier = Modifier
+) {
+    val slotTitle = slotDisplayTitle(item.slot)
+    BcCard(
+        modifier = modifier.fillMaxWidth(),
+        cornerRadius = 20.dp
+    ) {
+        // 1. Card Header
+        Row(
+            modifier = Modifier.fillMaxWidth(),
+            verticalAlignment = Alignment.CenterVertically,
+            horizontalArrangement = Arrangement.SpaceBetween
+        ) {
+            Row(
+                verticalAlignment = Alignment.CenterVertically,
+                modifier = Modifier.weight(1f, fill = false)
+            ) {
+                Surface(
+                    shape = RoundedCornerShape(8.dp),
+                    color = BiteCoachColors.PrimaryEmeraldSurface,
+                    modifier = Modifier.size(28.dp)
+                ) {
+                    Box(contentAlignment = Alignment.Center) {
+                        Icon(
+                            imageVector = BiteCoachIcons.Restaurant,
+                            contentDescription = null,
+                            tint = StitchDarkEmerald,
+                            modifier = Modifier.size(16.dp)
+                        )
+                    }
+                }
+                Spacer(modifier = Modifier.width(8.dp))
+                Text(
+                    text = slotTitle,
+                    color = BiteCoachColors.TextPrimary,
+                    fontSize = 16.sp,
+                    fontWeight = FontWeight.Bold,
+                    maxLines = 1,
+                    overflow = TextOverflow.Ellipsis
+                )
+            }
+
+            Spacer(modifier = Modifier.width(8.dp))
+
+            when (item.syncStatus) {
+                SyncStatus.SYNCED -> {
+                    Surface(
+                        shape = RoundedCornerShape(999.dp),
+                        color = StitchLoggedPillBg,
+                        border = BorderStroke(1.dp, StitchLoggedPillBorder)
+                    ) {
+                        Row(
+                            modifier = Modifier.padding(horizontal = 8.dp, vertical = 4.dp),
+                            verticalAlignment = Alignment.CenterVertically
+                        ) {
+                            Icon(
+                                imageVector = BiteCoachIcons.Check,
+                                contentDescription = null,
+                                tint = StitchDarkEmerald,
+                                modifier = Modifier.size(12.dp)
+                            )
+                            Spacer(modifier = Modifier.width(4.dp))
+                            Text(
+                                text = stringResource(Res.string.feed_auto_saved),
+                                color = StitchDarkEmerald,
+                                fontSize = 11.sp,
+                                fontWeight = FontWeight.SemiBold
+                            )
+                        }
+                    }
+                }
+                SyncStatus.PENDING -> {
+                    Surface(
+                        shape = RoundedCornerShape(999.dp),
+                        color = BiteCoachColors.SurfaceSubtle,
+                        border = BorderStroke(1.dp, BiteCoachColors.BorderSlate)
+                    ) {
+                        Row(
+                            modifier = Modifier.padding(horizontal = 8.dp, vertical = 4.dp),
+                            verticalAlignment = Alignment.CenterVertically
+                        ) {
+                            CircularProgressIndicator(
+                                modifier = Modifier.size(11.dp),
+                                strokeWidth = 1.5.dp,
+                                color = StitchDarkEmerald
+                            )
+                            Spacer(modifier = Modifier.width(4.dp))
+                            Text(
+                                text = stringResource(Res.string.feed_sync_pending),
+                                color = BiteCoachColors.TextSecondary,
+                                fontSize = 11.sp,
+                                fontWeight = FontWeight.Medium
+                            )
+                        }
+                    }
+                }
+                SyncStatus.FAILED -> {
+                    Surface(
+                        shape = RoundedCornerShape(999.dp),
+                        color = Color(0xFFFEF2F2),
+                        border = BorderStroke(1.dp, Color(0xFFFECACA)),
+                        modifier = Modifier
+                            .clip(RoundedCornerShape(999.dp))
+                            .clickable(onClick = onRetrySyncClick)
+                    ) {
+                        Row(
+                            modifier = Modifier.padding(horizontal = 8.dp, vertical = 4.dp),
+                            verticalAlignment = Alignment.CenterVertically
+                        ) {
+                            Icon(
+                                imageVector = BiteCoachIcons.Refresh,
+                                contentDescription = stringResource(Res.string.action_retry),
+                                tint = BiteCoachColors.ErrorRed,
+                                modifier = Modifier.size(12.dp)
+                            )
+                            Spacer(modifier = Modifier.width(4.dp))
+                            Text(
+                                text = stringResource(Res.string.action_retry),
+                                color = BiteCoachColors.ErrorRed,
+                                fontSize = 11.sp,
+                                fontWeight = FontWeight.Bold
+                            )
+                        }
+                    }
+                }
+            }
+        }
+
+        Spacer(modifier = Modifier.height(12.dp))
+        HorizontalDivider(color = BiteCoachColors.SurfaceSubtle, thickness = 1.dp)
+        Spacer(modifier = Modifier.height(10.dp))
+
+        // 2. Compact 1-Line Food Item Rows (Body)
+        Column(
+            modifier = Modifier.fillMaxWidth(),
+            verticalArrangement = Arrangement.spacedBy(10.dp)
+        ) {
+            item.items.forEach { food ->
+                Row(
+                    modifier = Modifier.fillMaxWidth(),
+                    verticalAlignment = Alignment.CenterVertically
+                ) {
+                    Surface(
+                        modifier = Modifier.size(38.dp),
+                        shape = RoundedCornerShape(10.dp),
+                        color = Color(0xFFFEF9C3),
+                        border = BorderStroke(1.dp, Color(0xFFFEF08A))
+                    ) {
+                        Box(contentAlignment = Alignment.Center) {
+                            Text(text = food.emoji, fontSize = 20.sp)
+                        }
+                    }
+                    Spacer(modifier = Modifier.width(10.dp))
+                    Column(modifier = Modifier.weight(1f)) {
+                        Text(
+                            text = if (food.portionDescription.isNotBlank()) {
+                                "${food.name} • ${food.portionDescription}"
+                            } else {
+                                food.name
+                            },
+                            color = BiteCoachColors.TextPrimary,
+                            fontSize = 13.sp,
+                            fontWeight = FontWeight.SemiBold,
+                            maxLines = 1,
+                            overflow = TextOverflow.Ellipsis
+                        )
+                        Spacer(modifier = Modifier.height(2.dp))
+                        Text(
+                            text = "P: ${NutritionFormatter.formatGrams(food.macros.proteinGrams)} • C: ${NutritionFormatter.formatGrams(food.macros.carbsGrams)} • F: ${NutritionFormatter.formatGrams(food.macros.fatGrams)}",
+                            color = BiteCoachColors.TextSecondary,
+                            fontSize = 11.sp,
+                            fontWeight = FontWeight.Medium,
+                            maxLines = 1,
+                            overflow = TextOverflow.Ellipsis
+                        )
+                    }
+                    Spacer(modifier = Modifier.width(8.dp))
+                    KcalBadge(
+                        caloriesText = NutritionFormatter.formatCalories(food.macros.calories)
+                    )
+                }
+            }
+        }
+
+        Spacer(modifier = Modifier.height(12.dp))
+        HorizontalDivider(color = BiteCoachColors.SurfaceSubtle, thickness = 1.dp)
+        Spacer(modifier = Modifier.height(12.dp))
+
+        // 3. Merged Summary Footer
+        Row(
+            modifier = Modifier.fillMaxWidth(),
+            horizontalArrangement = Arrangement.SpaceBetween,
+            verticalAlignment = Alignment.CenterVertically
+        ) {
+            Text(
+                text = stringResource(
+                    Res.string.feed_total_energy_format,
+                    NutritionFormatter.formatCalories(item.totals.calories)
+                ),
+                color = BiteCoachColors.TextPrimary,
+                fontSize = 13.sp,
+                fontWeight = FontWeight.Bold
+            )
+            Text(
+                text = stringResource(
+                    Res.string.feed_remaining_today_format,
+                    NutritionFormatter.formatCalories(item.remainingDailyCalories)
+                ),
+                color = StitchDarkEmerald,
+                fontSize = 12.sp,
+                fontWeight = FontWeight.SemiBold
+            )
+        }
+
+        Spacer(modifier = Modifier.height(10.dp))
+        Row(
+            modifier = Modifier.fillMaxWidth(),
+            horizontalArrangement = Arrangement.SpaceBetween,
+            verticalAlignment = Alignment.CenterVertically
+        ) {
+            Text(
+                text = stringResource(Res.string.feed_summary_macro_breakdown),
+                color = BiteCoachColors.TextSecondary,
+                fontSize = 11.sp,
+                fontWeight = FontWeight.Medium
+            )
+            Text(
+                text = NutritionFormatter.formatMacroRatio(item.macroRatio),
+                color = BiteCoachColors.TextSecondary,
+                fontSize = 11.sp,
+                fontWeight = FontWeight.SemiBold
+            )
+        }
+
+        Spacer(modifier = Modifier.height(6.dp))
+        ThreeColorMacroRatioBar(ratio = item.macroRatio)
+
+        Spacer(modifier = Modifier.height(10.dp))
+        Row(
+            modifier = Modifier.fillMaxWidth(),
+            horizontalArrangement = Arrangement.spacedBy(8.dp)
+        ) {
+            MacroPillBox(
+                label = stringResource(Res.string.feed_macro_pill_carbs),
+                value = NutritionFormatter.formatGrams(item.totals.carbsGrams),
+                labelColor = Color(0xFF92400E),
+                modifier = Modifier.weight(1f)
+            )
+            MacroPillBox(
+                label = stringResource(Res.string.feed_macro_pill_fat),
+                value = NutritionFormatter.formatGrams(item.totals.fatGrams),
+                labelColor = StitchCarbsRed,
+                modifier = Modifier.weight(1f)
+            )
+            MacroPillBox(
+                label = stringResource(Res.string.feed_macro_pill_protein),
+                value = NutritionFormatter.formatGrams(item.totals.proteinGrams),
+                labelColor = StitchProteinViolet,
+                modifier = Modifier.weight(1f)
+            )
+        }
+
+        AnimatedVisibility(
+            visible = item.totals.waterMl > 0,
+            enter = expandVertically(animationSpec = tween(300)) + fadeIn(animationSpec = tween(300)),
+            exit = shrinkVertically(animationSpec = tween(300)) + fadeOut(animationSpec = tween(300))
+        ) {
+            Column {
+                Spacer(modifier = Modifier.height(10.dp))
+                MealHydrationRow(waterMl = item.totals.waterMl)
+            }
+        }
+
+        val noteText = item.note
+        if (!noteText.isNullOrBlank()) {
+            Spacer(modifier = Modifier.height(10.dp))
+            Surface(
+                modifier = Modifier.fillMaxWidth(),
+                shape = RoundedCornerShape(10.dp),
+                color = BiteCoachColors.SurfaceSubtle
+            ) {
+                Text(
+                    text = noteText,
+                    color = BiteCoachColors.TextPrimary,
+                    fontSize = 12.sp,
+                    modifier = Modifier.padding(horizontal = 12.dp, vertical = 8.dp)
+                )
+            }
+        }
+
+        if (item.isEditable) {
+            Spacer(modifier = Modifier.height(12.dp))
+            HorizontalDivider(color = BiteCoachColors.SurfaceSubtle, thickness = 1.dp)
+            Spacer(modifier = Modifier.height(10.dp))
+
+            Row(
+                modifier = Modifier.fillMaxWidth(),
+                horizontalArrangement = Arrangement.spacedBy(8.dp)
+            ) {
+                SecondaryActionChipButton(
+                    icon = BiteCoachIcons.Edit,
+                    label = stringResource(Res.string.feed_summary_edit_portions),
+                    onClick = onEditPortionsClick,
+                    modifier = Modifier.weight(1f)
+                )
+                SecondaryActionChipButton(
+                    icon = BiteCoachIcons.NoteAdd,
+                    label = if (noteText.isNullOrBlank()) {
+                        stringResource(Res.string.feed_summary_add_note)
+                    } else {
+                        stringResource(Res.string.feed_summary_edit_note)
+                    },
+                    onClick = onAddNoteClick,
+                    modifier = Modifier.weight(1f)
+                )
+            }
         }
     }
 }
@@ -1131,44 +1565,14 @@ public fun MealSummaryCard(
             )
         }
 
-        if (item.totals.waterMl > 0) {
-            Spacer(modifier = Modifier.height(10.dp))
-            Surface(
-                modifier = Modifier.fillMaxWidth(),
-                shape = RoundedCornerShape(10.dp),
-                color = Color(0xFFF0F9FF),
-                border = BorderStroke(1.dp, Color(0xFFBAE6FD))
-            ) {
-                Row(
-                    modifier = Modifier.padding(horizontal = 12.dp, vertical = 8.dp),
-                    verticalAlignment = Alignment.CenterVertically,
-                    horizontalArrangement = Arrangement.SpaceBetween
-                ) {
-                    Row(verticalAlignment = Alignment.CenterVertically) {
-                        Icon(
-                            imageVector = BiteCoachIcons.WaterDrop,
-                            contentDescription = null,
-                            tint = Color(0xFF0284C7),
-                            modifier = Modifier.size(16.dp)
-                        )
-                        Spacer(modifier = Modifier.width(6.dp))
-                        Text(
-                            text = "Meal Hydration",
-                            color = Color(0xFF0369A1),
-                            fontSize = 12.sp,
-                            fontWeight = FontWeight.Bold
-                        )
-                    }
-                    val glasses = HydrationConstants.glassesConsumed(item.totals.waterMl)
-                    val glassSuffix = if (glasses == 1.0) "glass" else "glasses"
-                    val glassText = if (glasses % 1.0 == 0.0) "${glasses.toInt()}" else "$glasses"
-                    Text(
-                        text = "${item.totals.waterMl} ml (~$glassText $glassSuffix)",
-                        color = Color(0xFF0369A1),
-                        fontSize = 12.sp,
-                        fontWeight = FontWeight.SemiBold
-                    )
-                }
+        AnimatedVisibility(
+            visible = item.totals.waterMl > 0,
+            enter = expandVertically(animationSpec = tween(300)) + fadeIn(animationSpec = tween(300)),
+            exit = shrinkVertically(animationSpec = tween(300)) + fadeOut(animationSpec = tween(300))
+        ) {
+            Column {
+                Spacer(modifier = Modifier.height(10.dp))
+                MealHydrationRow(waterMl = item.totals.waterMl)
             }
         }
 
@@ -2244,51 +2648,39 @@ private fun samplePopulatedTimeline(): List<FeedItemUi> = listOf(
         mealClientId = "m1",
         text = "Got it! Crisp and delicious. Here is the nutritional breakdown for your afternoon snack:"
     ),
-    FeedItemUi.FoodItem(
-        key = "item_1",
-        mealClientId = "m1",
-        item = MealItem(
-            id = "i1",
-            name = "Honeycrisp Apple (x2)",
-            emoji = "🍎",
-            portionDescription = "Fresh fruit • 2 medium (~360g)",
-            grams = 360,
-            macros = MacroNutrients(190, 0.8, 50.0, 0.4, 0)
-        )
-    ),
-    FeedItemUi.FoodItem(
-        key = "item_2",
-        mealClientId = "m1",
-        item = MealItem(
-            id = "i2",
-            name = "Fresh Drip Coffee",
-            emoji = "☕",
-            portionDescription = "Black, unsweetened • 1 cup (240ml)",
-            grams = 240,
-            macros = MacroNutrients(5, 0.3, 0.0, 0.0, 240)
-        )
-    ),
-    FeedItemUi.MealSummary(
-        key = "sum_1",
+    FeedItemUi.UnifiedMealCard(
+        key = "card_1",
         mealClientId = "m1",
         slot = MealSlot.AFTERNOON_SNACK,
+        items = listOf(
+            MealItem(
+                id = "i1",
+                name = "Honeycrisp Apple (x2)",
+                emoji = "🍎",
+                portionDescription = "Fresh fruit • 2 medium (~360g)",
+                grams = 360,
+                macros = MacroNutrients(190, 0.8, 50.0, 0.4, 0)
+            ),
+            MealItem(
+                id = "i2",
+                name = "Fresh Drip Coffee",
+                emoji = "☕",
+                portionDescription = "Black, unsweetened • 1 cup (240ml)",
+                grams = 240,
+                macros = MacroNutrients(5, 0.3, 0.0, 0.0, 240)
+            )
+        ),
         totals = MacroNutrients(195, 1.1, 50.0, 0.4, 240),
         macroRatio = MacroCalorieRatio(carbsPercent = 96, fatPercent = 2, proteinPercent = 2),
         remainingDailyCalories = 551,
         note = null,
+        syncStatus = SyncStatus.SYNCED,
         isEditable = true
     ),
     FeedItemUi.CoachTip(
         key = "tip_1",
         mealClientId = "m1",
         tip = "Apples provide soluble fiber that slows down caffeine absorption for steady afternoon focus."
-    ),
-    FeedItemUi.LoggedRow(
-        key = "log_1",
-        mealClientId = "m1",
-        slot = MealSlot.AFTERNOON_SNACK,
-        calories = 195,
-        syncStatus = SyncStatus.SYNCED
     )
 )
 
@@ -2340,7 +2732,7 @@ private fun FeedReadOnlyPreview() {
                 mode = FeedMode.ReadOnly(LocalDate(2026, 5, 5)),
                 hud = sampleHudSnapshot(),
                 timeline = samplePopulatedTimeline().map {
-                    if (it is FeedItemUi.MealSummary) it.copy(isEditable = false) else it
+                    if (it is FeedItemUi.UnifiedMealCard) it.copy(isEditable = false) else it
                 },
                 showEmptyState = false
             ),

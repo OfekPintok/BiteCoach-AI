@@ -1,6 +1,11 @@
 package com.ofekpintok.bitecoach.feature.feed.presentation
 
+import com.ofekpintok.bitecoach.core.model.HydrationConstants
+import com.ofekpintok.bitecoach.core.model.MacroNutrients
+import com.ofekpintok.bitecoach.feature.feed.domain.MealChatInteraction
+import com.ofekpintok.bitecoach.feature.feed.domain.MealItem
 import com.ofekpintok.bitecoach.feature.feed.domain.SlottedMeals
+import com.ofekpintok.bitecoach.feature.feed.domain.SyncStatus
 import kotlinx.datetime.TimeZone
 import kotlinx.datetime.toLocalDateTime
 import kotlin.time.ExperimentalTime
@@ -22,90 +27,131 @@ public object FeedTimelineMapper {
         isToday: Boolean,
         isReadOnly: Boolean,
         timeZone: TimeZone,
-        inFlightParse: InFlightParseState = InFlightParseState.Idle
+        totalDayWaterMl: Int = 0,
+        waterGoalMl: Int = 0,
+        inFlightParse: InFlightParseState = InFlightParseState.Idle,
+        activeSlot: com.ofekpintok.bitecoach.core.model.MealSlot? = null
     ): List<FeedItemUi> {
         val timeline = mutableListOf<FeedItemUi>()
         val remainingDailyCalories = (calorieGoal - totalDailyCalories)
+        val targetSlot = activeSlot ?: (if (isToday) slottedMeals.lastOrNull()?.slot else null)
+        var inFlightRendered = false
 
         for (slotted in slottedMeals) {
             val slot = slotted.slot
+            val mealsInSlot = slotted.meals
+            if (mealsInSlot.isEmpty()) continue
+
             timeline += FeedItemUi.SlotHeader(
                 key = "slot_${slot.name}",
                 slot = slot,
                 isToday = isToday
             )
 
-            for (meal in slotted.meals) {
-                val cid = meal.clientId
+            // 1. Emit conversational messages chronologically for all interactions in this slot
+            val allInteractions = slotted.uniqueChatInteractions
+
+            for (interaction in allInteractions) {
                 timeline += FeedItemUi.UserMessage(
-                    key = "user_$cid",
-                    mealClientId = cid,
-                    text = meal.rawInput,
-                    timeFormatted = formatLocalTime(meal.timestampEpochMillis, timeZone)
+                    key = "user_${interaction.id}",
+                    mealClientId = mealsInSlot.last().clientId,
+                    text = interaction.rawInput,
+                    timeFormatted = formatLocalTime(interaction.timestampEpochMillis, timeZone)
                 )
 
-                if (meal.openingText.isNotBlank()) {
+                if (interaction.openingText.isNotBlank()) {
                     timeline += FeedItemUi.AiOpening(
-                        key = "opening_$cid",
-                        mealClientId = cid,
-                        text = meal.openingText
+                        key = "opening_${interaction.id}",
+                        mealClientId = mealsInSlot.last().clientId,
+                        text = interaction.openingText
                     )
                 }
-
-                for (item in meal.items) {
-                    timeline += FeedItemUi.FoodItem(
-                        key = "item_${cid}_${item.id}",
-                        mealClientId = cid,
-                        item = item
-                    )
-                }
-
-                timeline += FeedItemUi.MealSummary(
-                    key = "summary_$cid",
-                    mealClientId = cid,
-                    slot = slot,
-                    totals = meal.totals,
-                    macroRatio = meal.totals.calorieRatio(),
-                    remainingDailyCalories = remainingDailyCalories,
-                    note = meal.note,
-                    isEditable = !isReadOnly
-                )
-
-                if (meal.coachTip.isNotBlank()) {
-                    timeline += FeedItemUi.CoachTip(
-                        key = "tip_$cid",
-                        mealClientId = cid,
-                        tip = meal.coachTip
-                    )
-                }
-
-                timeline += FeedItemUi.LoggedRow(
-                    key = "logged_$cid",
-                    mealClientId = cid,
-                    slot = slot,
-                    calories = meal.totals.calories,
-                    syncStatus = meal.syncStatus
-                )
             }
-        }
 
-        when (inFlightParse) {
-            InFlightParseState.Idle -> Unit
-            is InFlightParseState.Parsing -> {
+            val isTargetSlotParsing = (slot == targetSlot && inFlightParse is InFlightParseState.Parsing)
+
+            // If this slot is actively parsing a newly submitted item, immediately hide the previous unified card
+            // and attach the in-flight shimmer directly below the current slot messages.
+            if (isTargetSlotParsing) {
                 timeline += FeedItemUi.Parsing(
                     rawInput = inFlightParse.rawInput,
                     statusMessage = inFlightParse.statusMessage
                 )
-            }
-            is InFlightParseState.Error -> {
-                timeline += FeedItemUi.ParseError(
-                    rawInput = inFlightParse.rawInput,
-                    errorMessage = inFlightParse.errorMessage
+                inFlightRendered = true
+            } else {
+                val slotTotals = mealsInSlot.fold(MacroNutrients.ZERO) { acc, meal -> acc + meal.totals }
+                val slotMacroRatio = slotTotals.calorieRatio()
+                val latestMeal = mealsInSlot.last()
+                val combinedItems = mealsInSlot.flatMap { it.items }
+                val combinedNotes = mealsInSlot.mapNotNull { it.note?.trim() }
+                    .filter { it.isNotEmpty() }
+                    .joinToString("\n")
+                    .ifBlank { null }
+                val latestTip = mealsInSlot.map { it.coachTip.trim() }
+                    .lastOrNull { it.isNotEmpty() } ?: ""
+                val overallSyncStatus = when {
+                    mealsInSlot.any { it.syncStatus == SyncStatus.FAILED } -> SyncStatus.FAILED
+                    mealsInSlot.any { it.syncStatus == SyncStatus.PENDING } -> SyncStatus.PENDING
+                    else -> SyncStatus.SYNCED
+                }
+
+                timeline += FeedItemUi.UnifiedMealCard(
+                    key = "unified_${slot.name}",
+                    mealClientId = latestMeal.clientId,
+                    slot = slot,
+                    items = combinedItems,
+                    totals = slotTotals,
+                    macroRatio = slotMacroRatio,
+                    remainingDailyCalories = remainingDailyCalories,
+                    note = combinedNotes,
+                    syncStatus = overallSyncStatus,
+                    isEditable = !isReadOnly
                 )
+
+                if (latestTip.isNotBlank()) {
+                    timeline += FeedItemUi.CoachTip(
+                        key = "tip_${slot.name}",
+                        mealClientId = latestMeal.clientId,
+                        tip = latestTip
+                    )
+                }
+
+                if (slot == targetSlot && inFlightParse is InFlightParseState.Error) {
+                    timeline += FeedItemUi.ParseError(
+                        rawInput = inFlightParse.rawInput,
+                        errorMessage = inFlightParse.errorMessage
+                    )
+                    inFlightRendered = true
+                }
+            }
+        }
+
+        if (!inFlightRendered) {
+            when (inFlightParse) {
+                InFlightParseState.Idle -> Unit
+                is InFlightParseState.Parsing -> {
+                    timeline += FeedItemUi.Parsing(
+                        rawInput = inFlightParse.rawInput,
+                        statusMessage = inFlightParse.statusMessage
+                    )
+                }
+                is InFlightParseState.Error -> {
+                    timeline += FeedItemUi.ParseError(
+                        rawInput = inFlightParse.rawInput,
+                        errorMessage = inFlightParse.errorMessage
+                    )
+                }
             }
         }
 
         return timeline
+    }
+
+    private fun isWaterItem(item: MealItem): Boolean {
+        return (item.macros.calories == 0 && item.macros.waterMl > 0) ||
+            item.name.equals("water", ignoreCase = true) ||
+            item.name.contains("water", ignoreCase = true) ||
+            item.emoji == "💧"
     }
 
     public fun formatLocalTime(epochMillis: Long, timeZone: TimeZone): String {

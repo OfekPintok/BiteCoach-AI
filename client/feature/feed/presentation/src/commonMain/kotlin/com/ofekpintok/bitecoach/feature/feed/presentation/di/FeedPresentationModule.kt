@@ -25,7 +25,7 @@ public val feedPresentationModule: Module = module {
     factory { RescaleMealItemUseCase() }
     factory { UpdateMealPortionsUseCase(get(), get()) }
     factory { AddMealNoteUseCase(get()) }
-    factory { AddWaterGlassUseCase(get()) }
+    factory { AddWaterGlassUseCase(get(), get(), get()) }
     factory { RetrySyncUseCase(get()) }
     factory { GroupMealsBySlotUseCase(get()) }
     single<MealLogger> { MealLoggerImpl(get(), get()) }

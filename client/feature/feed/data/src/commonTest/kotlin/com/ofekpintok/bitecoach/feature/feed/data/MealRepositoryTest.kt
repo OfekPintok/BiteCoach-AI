@@ -78,7 +78,8 @@ class MealRepositoryTest {
             totals = createRequest.totals,
             coachTip = createRequest.coachTip,
             note = createRequest.note,
-            source = createRequest.source
+            source = createRequest.source,
+            chatInteractions = createRequest.chatInteractions
         )
         val fromDto = dto.toDomain(syncStatus = SyncStatus.SYNCED)
         assertEquals(originalMeal, fromDto)
@@ -468,6 +469,81 @@ class MealRepositoryTest {
         assertEquals(140, summaries.first().totalCalories)
     }
 
+    @Test
+    fun `appendMealItems on existing synced meal fires PATCH with merged items and aggregated totals`() = runTest {
+        val router = MockBackendRouter()
+        val dao = InMemoryMealDao()
+        val repository = createRepository(router = router, dao = dao, timeZone = testTimeZone)
+
+        val mealTs = LocalDateTime(2026, 5, 6, 23, 10, 0).toInstant(testTimeZone).toEpochMilliseconds()
+        val initialMeal = sampleMeal(clientId = "c_appended", timestampEpochMillis = mealTs)
+        val saveResult = repository.saveOptimisticMeal(initialMeal)
+        assertTrue(saveResult.isSuccess)
+        val saved = saveResult.getOrThrow()
+        assertEquals(SyncStatus.SYNCED, saved.syncStatus)
+        val serverId = saved.serverId
+        assertNotNull(serverId)
+
+        val newItem = MealItem(
+            id = "item_c_appended_2",
+            name = "Banana",
+            emoji = "🍌",
+            portionDescription = "1 medium",
+            grams = 118,
+            macros = MacroNutrients(calories = 105, proteinGrams = 1.3, carbsGrams = 27.0, fatGrams = 0.3, waterMl = 0)
+        )
+        val interaction = com.ofekpintok.bitecoach.feature.feed.domain.MealChatInteraction(
+            id = "chat_2",
+            rawInput = "1 banana",
+            openingText = "Logged banana",
+            timestampEpochMillis = mealTs + 60000L
+        )
+
+        val appendResult = repository.appendMealItems(
+            clientId = saved.clientId,
+            newItems = listOf(newItem),
+            newTotals = newItem.macros,
+            interaction = interaction,
+            latestCoachTip = "Great carb boost!"
+        )
+        assertTrue(appendResult.isSuccess)
+        val appended = appendResult.getOrThrow()
+        assertEquals(2, appended.items.size)
+        assertEquals(245, appended.totals.calories)
+        assertEquals("Great carb boost!", appended.coachTip)
+        assertEquals(SyncStatus.SYNCED, appended.syncStatus)
+
+        val remoteMeals = repository.refresh(LocalDate(2026, 5, 6))
+        assertTrue(remoteMeals.isSuccess)
+        val remoteStored = repository.getMealByClientId(saved.clientId)
+        assertNotNull(remoteStored)
+        assertEquals(2, remoteStored.items.size)
+        assertEquals(245, remoteStored.totals.calories)
+    }
+
+    @Test
+    fun `syncPendingMeal falls back to createMeal when patchMeal returns 404`() = runTest {
+        val router = MockBackendRouter()
+        val dao = InMemoryMealDao()
+        val repository = createRepository(router = router, dao = dao, timeZone = testTimeZone)
+
+        val mealTs = LocalDateTime(2026, 5, 6, 23, 10, 0).toInstant(testTimeZone).toEpochMilliseconds()
+        // Meal has a serverId that does NOT exist on the router
+        val staleMeal = sampleMeal(
+            clientId = "c_stale_server",
+            serverId = "stale_srv_999",
+            timestampEpochMillis = mealTs,
+            syncStatus = SyncStatus.PENDING
+        )
+        dao.upsertMeal(staleMeal.toEntity(localRevision = 1L))
+
+        val syncResult = repository.syncPendingMeal(staleMeal.clientId)
+        assertTrue(syncResult.isSuccess)
+        val synced = syncResult.getOrThrow()
+        assertEquals(SyncStatus.SYNCED, synced.syncStatus)
+        assertNotNull(synced.serverId)
+    }
+
     private fun createRepository(
         router: MockBackendRouter,
         dao: com.ofekpintok.bitecoach.core.database.MealDao,
@@ -501,12 +577,22 @@ class MealRepositoryTest {
             fatGrams = 10.0,
             waterMl = 0
         )
+        val rawInput = "2 medium eggs"
+        val openingText = "Great protein-packed start to your morning!"
+        val chatInteractions = listOf(
+            com.ofekpintok.bitecoach.feature.feed.domain.MealChatInteraction(
+                id = "chat_$clientId",
+                rawInput = rawInput,
+                openingText = openingText,
+                timestampEpochMillis = timestampEpochMillis
+            )
+        )
         return Meal(
             clientId = clientId,
             serverId = serverId,
             timestampEpochMillis = timestampEpochMillis,
-            rawInput = "2 medium eggs",
-            openingText = "Great protein-packed start to your morning!",
+            rawInput = rawInput,
+            openingText = openingText,
             items = listOf(
                 MealItem(
                     id = "item_${clientId}_1",
@@ -521,7 +607,8 @@ class MealRepositoryTest {
             coachTip = "Pairing eggs with fiber keeps you full until lunch.",
             note = note,
             source = source,
-            syncStatus = syncStatus
+            syncStatus = syncStatus,
+            chatInteractions = chatInteractions
         )
     }
 }

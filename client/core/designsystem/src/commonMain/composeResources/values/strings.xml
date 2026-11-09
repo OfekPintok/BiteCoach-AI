@@ -173,6 +173,9 @@
     <string name="feed_logged_water_delta_format">+%1$d ml</string>
     <string name="feed_sync_pending">Syncing...</string>
     <string name="feed_sync_failed_retry">Sync failed • Tap to retry</string>
+    <string name="feed_auto_saved">Auto-saved</string>
+    <string name="feed_total_energy_format">Total Energy: %1$s kcal</string>
+    <string name="feed_remaining_today_format">Remaining Today: %1$s kcal</string>
     <string name="feed_parsing_default">Analyzing meal...</string>
     <string name="feed_parse_error_title">Couldn't log that meal</string>
     <string name="feed_parse_error_dismiss">Dismiss</string>

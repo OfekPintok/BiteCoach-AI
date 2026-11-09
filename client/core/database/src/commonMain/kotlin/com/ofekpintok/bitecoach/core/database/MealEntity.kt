@@ -17,6 +17,14 @@ public data class MealItemEntity(
 )
 
 @Serializable
+public data class MealChatInteractionEntity(
+    val id: String,
+    val rawInput: String,
+    val openingText: String,
+    val timestampEpochMillis: Long
+)
+
+@Serializable
 public data class MealEntity(
     val clientId: String,
     val serverId: String? = null,
@@ -33,7 +41,8 @@ public data class MealEntity(
     val note: String? = null,
     val source: String = "AI",
     val syncStatus: String = "PENDING",
-    val localRevision: Long = 1L
+    val localRevision: Long = 1L,
+    val chatInteractions: List<MealChatInteractionEntity> = emptyList()
 )
 
 @Serializable

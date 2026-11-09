@@ -296,6 +296,20 @@ public class SqliteMealDao(
         )
         conn.execSQL(
             """
+            CREATE TABLE IF NOT EXISTS meal_chat_interactions (
+                meal_client_id TEXT NOT NULL,
+                interaction_order INTEGER NOT NULL,
+                id TEXT NOT NULL,
+                raw_input TEXT NOT NULL,
+                opening_text TEXT NOT NULL,
+                timestamp_epoch_millis INTEGER NOT NULL,
+                PRIMARY KEY (meal_client_id, interaction_order),
+                FOREIGN KEY (meal_client_id) REFERENCES meals(client_id) ON DELETE CASCADE
+            )
+            """.trimIndent()
+        )
+        conn.execSQL(
+            """
             CREATE TABLE IF NOT EXISTS daily_hydration (
                 date_iso TEXT PRIMARY KEY NOT NULL,
                 water_ml INTEGER NOT NULL
@@ -343,6 +357,26 @@ public class SqliteMealDao(
             }
         }
 
+        val interactionsByMeal = mutableMapOf<String, MutableList<MealChatInteractionEntity>>()
+        conn.useStatement(
+            """
+            SELECT meal_client_id, id, raw_input, opening_text, timestamp_epoch_millis
+            FROM meal_chat_interactions
+            ORDER BY meal_client_id ASC, interaction_order ASC
+            """.trimIndent()
+        ) { stmt ->
+            while (stmt.step()) {
+                val mealClientId = stmt.getText(0)
+                val interaction = MealChatInteractionEntity(
+                    id = stmt.getText(1),
+                    rawInput = stmt.getText(2),
+                    openingText = stmt.getText(3),
+                    timestampEpochMillis = stmt.getLong(4)
+                )
+                interactionsByMeal.getOrPut(mealClientId) { mutableListOf() }.add(interaction)
+            }
+        }
+
         val meals = mutableListOf<MealEntity>()
         conn.useStatement(
             """
@@ -355,13 +389,26 @@ public class SqliteMealDao(
         ) { stmt ->
             while (stmt.step()) {
                 val clientId = stmt.getText(0)
+                val rawInput = stmt.getText(3)
+                val openingText = stmt.getText(4)
+                val timestampEpochMillis = stmt.getLong(2)
+                val chatInteractions = interactionsByMeal[clientId]?.takeIf { it.isNotEmpty() }
+                    ?: listOf(
+                        MealChatInteractionEntity(
+                            id = "init_$clientId",
+                            rawInput = rawInput,
+                            openingText = openingText,
+                            timestampEpochMillis = timestampEpochMillis
+                        )
+                    )
+
                 meals.add(
                     MealEntity(
                         clientId = clientId,
                         serverId = stmt.getNullableText(1),
-                        timestampEpochMillis = stmt.getLong(2),
-                        rawInput = stmt.getText(3),
-                        openingText = stmt.getText(4),
+                        timestampEpochMillis = timestampEpochMillis,
+                        rawInput = rawInput,
+                        openingText = openingText,
                         items = itemsByMeal[clientId].orEmpty(),
                         totalCalories = stmt.getInt(5),
                         totalProteinGrams = stmt.getDouble(6),
@@ -372,7 +419,8 @@ public class SqliteMealDao(
                         note = stmt.getNullableText(11),
                         source = stmt.getText(12),
                         syncStatus = stmt.getText(13),
-                        localRevision = stmt.getLong(14)
+                        localRevision = stmt.getLong(14),
+                        chatInteractions = chatInteractions
                     )
                 )
             }
@@ -410,6 +458,28 @@ public class SqliteMealDao(
             }
         }
 
+        val interactions = mutableListOf<MealChatInteractionEntity>()
+        conn.useStatement(
+            """
+            SELECT id, raw_input, opening_text, timestamp_epoch_millis
+            FROM meal_chat_interactions
+            WHERE meal_client_id = ?
+            ORDER BY interaction_order ASC
+            """.trimIndent()
+        ) { stmt ->
+            stmt.bindText(1, clientId)
+            while (stmt.step()) {
+                interactions.add(
+                    MealChatInteractionEntity(
+                        id = stmt.getText(0),
+                        rawInput = stmt.getText(1),
+                        openingText = stmt.getText(2),
+                        timestampEpochMillis = stmt.getLong(3)
+                    )
+                )
+            }
+        }
+
         return conn.useStatement(
             """
             SELECT client_id, server_id, timestamp_epoch_millis, raw_input, opening_text,
@@ -423,12 +493,25 @@ public class SqliteMealDao(
             if (!stmt.step()) {
                 null
             } else {
+                val rawInput = stmt.getText(3)
+                val openingText = stmt.getText(4)
+                val timestampEpochMillis = stmt.getLong(2)
+                val chatInteractions = interactions.takeIf { it.isNotEmpty() }
+                    ?: listOf(
+                        MealChatInteractionEntity(
+                            id = "init_$clientId",
+                            rawInput = rawInput,
+                            openingText = openingText,
+                            timestampEpochMillis = timestampEpochMillis
+                        )
+                    )
+
                 MealEntity(
                     clientId = stmt.getText(0),
                     serverId = stmt.getNullableText(1),
-                    timestampEpochMillis = stmt.getLong(2),
-                    rawInput = stmt.getText(3),
-                    openingText = stmt.getText(4),
+                    timestampEpochMillis = timestampEpochMillis,
+                    rawInput = rawInput,
+                    openingText = openingText,
                     items = items,
                     totalCalories = stmt.getInt(5),
                     totalProteinGrams = stmt.getDouble(6),
@@ -439,7 +522,8 @@ public class SqliteMealDao(
                     note = stmt.getNullableText(11),
                     source = stmt.getText(12),
                     syncStatus = stmt.getText(13),
-                    localRevision = stmt.getLong(14)
+                    localRevision = stmt.getLong(14),
+                    chatInteractions = chatInteractions
                 )
             }
         }
@@ -447,6 +531,10 @@ public class SqliteMealDao(
 
     private fun insertOrReplaceMeal(conn: SQLiteConnection, meal: MealEntity) {
         conn.useStatement("DELETE FROM meal_items WHERE meal_client_id = ?") { stmt ->
+            stmt.bindText(1, meal.clientId)
+            stmt.step()
+        }
+        conn.useStatement("DELETE FROM meal_chat_interactions WHERE meal_client_id = ?") { stmt ->
             stmt.bindText(1, meal.clientId)
             stmt.step()
         }
@@ -498,6 +586,34 @@ public class SqliteMealDao(
                 stmt.bindDouble(10, item.carbsGrams)
                 stmt.bindDouble(11, item.fatGrams)
                 stmt.bindInt(12, item.waterMl)
+                stmt.step()
+            }
+        }
+        val interactions = meal.chatInteractions.ifEmpty {
+            listOf(
+                MealChatInteractionEntity(
+                    id = "init_${meal.clientId}",
+                    rawInput = meal.rawInput,
+                    openingText = meal.openingText,
+                    timestampEpochMillis = meal.timestampEpochMillis
+                )
+            )
+        }
+        conn.useStatement(
+            """
+            INSERT INTO meal_chat_interactions (
+                meal_client_id, interaction_order, id, raw_input, opening_text, timestamp_epoch_millis
+            ) VALUES (?, ?, ?, ?, ?, ?)
+            """.trimIndent()
+        ) { stmt ->
+            interactions.forEachIndexed { index, interaction ->
+                stmt.reset()
+                stmt.bindText(1, meal.clientId)
+                stmt.bindInt(2, index)
+                stmt.bindText(3, interaction.id)
+                stmt.bindText(4, interaction.rawInput)
+                stmt.bindText(5, interaction.openingText)
+                stmt.bindLong(6, interaction.timestampEpochMillis)
                 stmt.step()
             }
         }

@@ -22,6 +22,14 @@ public data class MealItemDto(
 )
 
 @Serializable
+public data class MealChatInteractionDto(
+    val id: String,
+    val rawInput: String,
+    val openingText: String,
+    val timestampEpochMillis: Long
+)
+
+@Serializable
 public data class MealDto(
     val serverId: String,
     val clientId: String,
@@ -32,7 +40,8 @@ public data class MealDto(
     val totals: MealMacrosDto,
     val coachTip: String,
     val note: String? = null,
-    val source: String = "AI"
+    val source: String = "AI",
+    val chatInteractions: List<MealChatInteractionDto> = emptyList()
 )
 
 @Serializable
@@ -45,7 +54,8 @@ public data class CreateMealRequestDto(
     val totals: MealMacrosDto,
     val coachTip: String,
     val note: String? = null,
-    val source: String = "AI"
+    val source: String = "AI",
+    val chatInteractions: List<MealChatInteractionDto> = emptyList()
 )
 
 @Serializable
@@ -53,7 +63,11 @@ public data class PatchMealRequestDto(
     val items: List<MealItemDto>,
     val totals: MealMacrosDto,
     val note: String? = null,
-    val source: String = "MANUAL_EDITED"
+    val source: String = "MANUAL_EDITED",
+    val rawInput: String? = null,
+    val openingText: String? = null,
+    val coachTip: String? = null,
+    val chatInteractions: List<MealChatInteractionDto>? = null
 )
 
 @Serializable

@@ -265,12 +265,9 @@ class FeedDomainTest {
         val updatePortionsUseCase = UpdateMealPortionsUseCase(fakeRepo)
         val addNoteUseCase = AddMealNoteUseCase(fakeRepo)
         val addWaterUseCase = AddWaterGlassUseCase(
-            hydrationRepository = object : HydrationRepository {
-                override fun observeWaterIntakeMl(date: LocalDate): Flow<Int> = flowOf(0)
-                override suspend fun addGlass(date: LocalDate?): Result<Int> =
-                    error("Should not be called in read-only mode")
-                override suspend fun clearLocalHydration() {}
-            }
+            mealRepository = fakeRepo,
+            idGenerator = IdGenerator { "id" },
+            clockProvider = ClockProvider { 1000L }
         )
 
         assertIs<AppException.ValidationException>(
@@ -352,7 +349,170 @@ class FeedDomainTest {
         assertTrue(job1.await().isSuccess)
         assertTrue(job2.await().isSuccess)
         assertEquals(ActiveParseSession.Idle, useCase.activeParseSession.value)
-        assertEquals(2, fakeRepo.saveCallCount)
+        assertEquals(1, fakeRepo.saveCallCount)
+        assertEquals(1, fakeRepo.appendCallCount)
+    }
+
+    @Test
+    fun `ParseAndLogMealUseCase groups consecutive inputs in the same timeframe and appends items and interactions`() = runTest {
+        val fakeRepo = FakeMealRepository(testTimeZone)
+        var currentTime = LocalDateTime(2026, 5, 6, 23, 15, 0).toInstant(testTimeZone).toEpochMilliseconds()
+        val clock = ClockProvider { currentTime }
+        var idCounter = 1
+        val idGen = IdGenerator { "id_${idCounter++}" }
+        val fakeParser = FakeTestMealParser()
+        val useCase = ParseAndLogMealUseCase(
+            mealParser = fakeParser,
+            mealRepository = fakeRepo,
+            idGenerator = idGen,
+            clockProvider = clock,
+            timeZoneProvider = TimeZoneProvider { testTimeZone }
+        )
+
+        fakeParser.nextResult = Result.success(
+            ParsedMeal(
+                openingText = "Logged your 1 Pro Yogurt!",
+                items = listOf(
+                    ParsedMealItem("Pro Yogurt", "🥛", "1 container (200g)", 200, MacroNutrients(320, 18.0, 35.0, 12.0, 0))
+                ),
+                totals = MacroNutrients(320, 18.0, 35.0, 12.0, 0),
+                coachTip = "Great protein source!"
+            )
+        )
+        val firstResult = useCase("1 Pro Yogurt")
+        assertTrue(firstResult.isSuccess)
+        val firstMeal = firstResult.getOrThrow()
+        assertEquals(1, fakeRepo.saveCallCount)
+        assertEquals(0, fakeRepo.appendCallCount)
+        assertEquals(1, firstMeal.items.size)
+        assertEquals("1 Pro Yogurt", firstMeal.rawInput)
+        assertEquals(1, firstMeal.chatInteractions.size)
+
+        currentTime += 5 * 60 * 1000L
+        fakeParser.nextResult = Result.success(
+            ParsedMeal(
+                openingText = "Logged your 1 Banana!",
+                items = listOf(
+                    ParsedMealItem("Banana", "🍌", "1 medium (118g)", 118, MacroNutrients(105, 1.3, 27.0, 0.3, 0))
+                ),
+                totals = MacroNutrients(105, 1.3, 27.0, 0.3, 0),
+                coachTip = "Good potassium boost!"
+            )
+        )
+        val secondResult = useCase("1 Banana")
+        assertTrue(secondResult.isSuccess)
+        val mergedMeal = secondResult.getOrThrow()
+        assertEquals(1, fakeRepo.saveCallCount)
+        assertEquals(1, fakeRepo.appendCallCount)
+        assertEquals(2, mergedMeal.items.size)
+        assertEquals("Pro Yogurt", mergedMeal.items[0].name)
+        assertEquals("Banana", mergedMeal.items[1].name)
+        assertEquals(425, mergedMeal.totals.calories)
+        assertEquals(19.3, mergedMeal.totals.proteinGrams)
+        assertEquals("Good potassium boost!", mergedMeal.coachTip)
+        assertEquals(2, mergedMeal.chatInteractions.size)
+        assertEquals("1 Pro Yogurt", mergedMeal.chatInteractions[0].rawInput)
+        assertEquals("1 Banana", mergedMeal.chatInteractions[1].rawInput)
+    }
+
+    @Test
+    fun `AddWaterGlassUseCase appends water to active meal without creating a separate food item`() = runTest {
+        val fakeRepo = FakeMealRepository(testTimeZone)
+        var currentTime = LocalDateTime(2026, 5, 6, 23, 15, 0).toInstant(testTimeZone).toEpochMilliseconds()
+        val clock = ClockProvider { currentTime }
+        var idCounter = 1
+        val idGen = IdGenerator { "id_${idCounter++}" }
+        val tzProvider = TimeZoneProvider { testTimeZone }
+
+        val addWater = AddWaterGlassUseCase(
+            mealRepository = fakeRepo,
+            idGenerator = idGen,
+            clockProvider = clock,
+            timeZoneProvider = tzProvider
+        )
+
+        val activeMeal = Meal(
+            clientId = "meal_initial",
+            serverId = "srv_initial",
+            timestampEpochMillis = currentTime,
+            rawInput = "1 Pro Yogurt",
+            openingText = "Logged yogurt",
+            items = listOf(
+                MealItem("item_1", "Pro Yogurt", "🥛", "1 serving", 200, MacroNutrients(320, 18.0, 35.0, 12.0, 0))
+            ),
+            totals = MacroNutrients(320, 18.0, 35.0, 12.0, 0),
+            coachTip = "Initial tip",
+            chatInteractions = listOf(MealChatInteraction("chat_1", "1 Pro Yogurt", "Logged yogurt", currentTime))
+        )
+        fakeRepo.saveOptimisticMeal(activeMeal)
+
+        currentTime += 2 * 60 * 1000L
+        val result = addWater()
+        assertTrue(result.isSuccess)
+        val updated = result.getOrThrow()
+        assertEquals(1, fakeRepo.appendWaterCallCount)
+        assertEquals(250, updated.totals.waterMl)
+        assertEquals(320, updated.totals.calories)
+        assertEquals(1, updated.items.size)
+        assertEquals("Pro Yogurt", updated.items[0].name)
+        assertEquals(2, updated.chatInteractions.size)
+        assertEquals("+1 glass of water", updated.chatInteractions[1].rawInput)
+    }
+
+    @Test
+    fun `Meal uniqueChatInteractions deduplicates chat interactions with duplicate IDs`() {
+        val interaction1 = MealChatInteraction("chat_1", "1 Apple", "Logged apple", 1000L)
+        val interaction2 = MealChatInteraction("chat_2", "1 Banana", "Logged banana", 2000L)
+        val meal = Meal(
+            clientId = "meal_1",
+            timestampEpochMillis = 1000L,
+            rawInput = "1 Apple",
+            openingText = "Logged apple",
+            items = emptyList(),
+            totals = MacroNutrients.ZERO,
+            coachTip = "Tip",
+            chatInteractions = listOf(interaction1, interaction1, interaction2)
+        )
+
+        assertEquals(2, meal.uniqueChatInteractions.size)
+        assertEquals(listOf("chat_1", "chat_2"), meal.uniqueChatInteractions.map { it.id })
+    }
+
+    @Test
+    fun `SlottedMeals uniqueChatInteractions deduplicates interactions across multiple meals in the same slot`() {
+        val interactionShared = MealChatInteraction("chat_shared", "Shared input", "Opening", 1000L)
+        val interactionUnique = MealChatInteraction("chat_unique", "Unique input", "Opening", 2000L)
+
+        val meal1 = Meal(
+            clientId = "meal_1",
+            timestampEpochMillis = 1000L,
+            rawInput = "Meal 1",
+            openingText = "Opening 1",
+            items = emptyList(),
+            totals = MacroNutrients.ZERO,
+            coachTip = "Tip 1",
+            chatInteractions = listOf(interactionShared)
+        )
+
+        val meal2 = Meal(
+            clientId = "meal_2",
+            timestampEpochMillis = 2000L,
+            rawInput = "Meal 2",
+            openingText = "Opening 2",
+            items = emptyList(),
+            totals = MacroNutrients.ZERO,
+            coachTip = "Tip 2",
+            chatInteractions = listOf(interactionShared, interactionUnique)
+        )
+
+        val slotted = SlottedMeals(
+            slot = MealSlot.LUNCH,
+            meals = listOf(meal1, meal2)
+        )
+
+        val interactions = slotted.uniqueChatInteractions
+        assertEquals(2, interactions.size)
+        assertEquals(listOf("chat_shared", "chat_unique"), interactions.map { it.id })
     }
 
     private fun emptyMeal(clientId: String, timestampEpochMillis: Long): Meal = Meal(
@@ -393,6 +553,60 @@ class FeedDomainTest {
     ) : MealRepository {
         private val mealsState = MutableStateFlow<Map<String, Meal>>(emptyMap())
         var saveCallCount: Int = 0
+        var appendCallCount: Int = 0
+        var appendWaterCallCount: Int = 0
+
+        override suspend fun getActiveMealForSlot(date: LocalDate, slot: MealSlot): Meal? {
+            return mealsState.value.values
+                .filter {
+                    val mDate = LocalDateUtils.epochMillisToLocalDate(it.timestampEpochMillis, timeZone)
+                    val mSlot = MealSlot.fromLocalTime(LocalDateUtils.epochMillisToLocalHour(it.timestampEpochMillis, timeZone))
+                    mDate == date && mSlot == slot
+                }
+                .maxByOrNull { it.timestampEpochMillis }
+        }
+
+        override suspend fun appendMealItems(
+            clientId: String,
+            newItems: List<MealItem>,
+            newTotals: MacroNutrients,
+            interaction: MealChatInteraction,
+            latestCoachTip: String
+        ): Result<Meal> {
+            appendCallCount++
+            val existing = mealsState.value[clientId]
+                ?: return Result.failure(AppException.ValidationException("Not found"))
+            val updated = existing.copy(
+                items = existing.items + newItems,
+                totals = existing.totals + newTotals,
+                rawInput = existing.rawInput + "\n" + interaction.rawInput,
+                openingText = interaction.openingText,
+                coachTip = if (latestCoachTip.isNotBlank()) latestCoachTip else existing.coachTip,
+                chatInteractions = existing.chatInteractions + interaction,
+                syncStatus = SyncStatus.SYNCED
+            )
+            mealsState.update { it + (clientId to updated) }
+            return Result.success(updated)
+        }
+
+        override suspend fun appendMealWater(
+            clientId: String,
+            deltaWaterMl: Int,
+            interaction: MealChatInteraction
+        ): Result<Meal> {
+            appendWaterCallCount++
+            val existing = mealsState.value[clientId]
+                ?: return Result.failure(AppException.ValidationException("Not found"))
+            val updated = existing.copy(
+                totals = existing.totals.copy(waterMl = existing.totals.waterMl + deltaWaterMl),
+                rawInput = existing.rawInput + "\n" + interaction.rawInput,
+                openingText = interaction.openingText,
+                chatInteractions = existing.chatInteractions + interaction,
+                syncStatus = SyncStatus.SYNCED
+            )
+            mealsState.update { it + (clientId to updated) }
+            return Result.success(updated)
+        }
 
         override fun observeDailyLog(date: LocalDate): Flow<DailyLog> =
             mealsState.map { map ->

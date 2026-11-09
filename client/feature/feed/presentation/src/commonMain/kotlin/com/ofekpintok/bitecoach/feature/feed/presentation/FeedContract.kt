@@ -153,6 +153,29 @@ public sealed interface FeedItemUi {
         val item: MealItem
     ) : FeedItemUi
 
+    public data class WaterItem(
+        override val key: String,
+        val mealClientId: String,
+        val item: MealItem,
+        val volumeMl: Int,
+        val glassesAdded: Double,
+        val totalDayGlassesConsumed: Double,
+        val glassGoal: Int
+    ) : FeedItemUi
+
+    public data class UnifiedMealCard(
+        override val key: String,
+        val mealClientId: String,
+        val slot: MealSlot,
+        val items: List<MealItem>,
+        val totals: MacroNutrients,
+        val macroRatio: MacroCalorieRatio,
+        val remainingDailyCalories: Int,
+        val note: String?,
+        val syncStatus: SyncStatus,
+        val isEditable: Boolean
+    ) : FeedItemUi
+
     public data class MealSummary(
         override val key: String,
         val mealClientId: String,

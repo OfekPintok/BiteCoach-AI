@@ -32,4 +32,18 @@ public data class NutritionHudSnapshot(
 public data class SlottedMeals(
     val slot: MealSlot,
     val meals: List<Meal>
-)
+) {
+    public val uniqueChatInteractions: List<MealChatInteraction>
+        get() = meals.flatMap { meal ->
+            meal.chatInteractions.ifEmpty {
+                listOf(
+                    MealChatInteraction(
+                        id = "chat_${meal.clientId}",
+                        rawInput = meal.rawInput,
+                        openingText = meal.openingText,
+                        timestampEpochMillis = meal.timestampEpochMillis
+                    )
+                )
+            }
+        }.distinctBy { it.id }.sortedBy { it.timestampEpochMillis }
+}

@@ -5,6 +5,7 @@ import androidx.lifecycle.viewModelScope
 import com.ofekpintok.bitecoach.core.common.ClockProvider
 import com.ofekpintok.bitecoach.core.common.TimeZoneProvider
 import com.ofekpintok.bitecoach.core.model.MacroNutrients
+import com.ofekpintok.bitecoach.core.model.MealSlot
 import com.ofekpintok.bitecoach.feature.feed.domain.ActiveParseSession
 import com.ofekpintok.bitecoach.feature.feed.domain.AddMealNoteUseCase
 import com.ofekpintok.bitecoach.feature.feed.domain.AddWaterGlassUseCase
@@ -18,6 +19,7 @@ import com.ofekpintok.bitecoach.feature.feed.domain.ParseAndLogMealUseCase
 import com.ofekpintok.bitecoach.feature.feed.domain.RefreshDailyLogUseCase
 import com.ofekpintok.bitecoach.feature.feed.domain.RescaleMealItemUseCase
 import com.ofekpintok.bitecoach.feature.feed.domain.RetrySyncUseCase
+import com.ofekpintok.bitecoach.feature.feed.domain.SyncStatus
 import com.ofekpintok.bitecoach.feature.feed.domain.UpdateMealPortionsUseCase
 import kotlinx.coroutines.channels.Channel
 import kotlinx.coroutines.flow.Flow
@@ -103,14 +105,27 @@ public class FeedViewModel(
             }
         }
         val slottedMeals = groupMealsBySlotUseCase(dailyLog.meals)
+        val tz = timeZoneProvider.currentTimeZone()
+        val activeSlot = if (!mode.isReadOnly) {
+            val currentHour = com.ofekpintok.bitecoach.feature.feed.domain.LocalDateUtils.epochMillisToLocalHour(
+                clockProvider.nowEpochMillis(),
+                tz
+            )
+            MealSlot.fromLocalTime(currentHour)
+        } else {
+            null
+        }
         val timeline = FeedTimelineMapper.map(
             slottedMeals = slottedMeals,
             calorieGoal = hudUi.calorieGoal,
             totalDailyCalories = hudUi.caloriesConsumed,
             isToday = !mode.isReadOnly,
             isReadOnly = mode.isReadOnly,
-            timeZone = timeZoneProvider.currentTimeZone(),
-            inFlightParse = inFlightParse
+            timeZone = tz,
+            totalDayWaterMl = hudUi.hydration.consumedMl,
+            waterGoalMl = hudUi.hydration.goalMl,
+            inFlightParse = inFlightParse,
+            activeSlot = activeSlot
         )
         val isSending = inFlightParse is InFlightParseState.Parsing
         val showEmptyState = dailyLog.meals.isEmpty() && inFlightParse is InFlightParseState.Idle
@@ -196,7 +211,6 @@ public class FeedViewModel(
         if (rawText.isEmpty() || parseAndLogMealUseCase.activeParseSession.value is ActiveParseSession.Parsing) return
 
         transient.update { it.copy(inputText = "") }
-        _effects.trySend(FeedEffect.ScrollToBottom)
         executeStreamParse(rawText)
     }
 
@@ -204,7 +218,6 @@ public class FeedViewModel(
         if (mode.isReadOnly) return
         val trimmed = rawInput.trim()
         if (trimmed.isEmpty()) return
-        _effects.trySend(FeedEffect.ScrollToBottom)
         executeStreamParse(trimmed)
     }
 
@@ -242,8 +255,32 @@ public class FeedViewModel(
 
     private fun handleRetrySync(mealClientId: String) {
         viewModelScope.launch {
-            retrySyncUseCase(mealClientId).onFailure { err ->
-                _effects.trySend(FeedEffect.ShowSnackbar(err.message ?: "Sync failed. Will retry when online."))
+            val tz = timeZoneProvider.currentTimeZone()
+            val targetMeal = latestMeals.value.firstOrNull { it.clientId == mealClientId }
+            val targetSlot = targetMeal?.let {
+                val hour = com.ofekpintok.bitecoach.feature.feed.domain.LocalDateUtils.epochMillisToLocalHour(it.timestampEpochMillis, tz)
+                MealSlot.fromLocalTime(hour)
+            }
+
+            val mealsToSync = if (targetSlot != null) {
+                latestMeals.value.filter { meal ->
+                    val hour = com.ofekpintok.bitecoach.feature.feed.domain.LocalDateUtils.epochMillisToLocalHour(meal.timestampEpochMillis, tz)
+                    MealSlot.fromLocalTime(hour) == targetSlot && meal.syncStatus != SyncStatus.SYNCED
+                }.ifEmpty { listOfNotNull(targetMeal) }
+            } else {
+                listOfNotNull(targetMeal)
+            }
+
+            var anyFailure = false
+            var lastErrorMessage: String? = null
+            for (meal in mealsToSync) {
+                retrySyncUseCase(meal.clientId).onFailure { err ->
+                    anyFailure = true
+                    lastErrorMessage = err.message
+                }
+            }
+            if (anyFailure) {
+                _effects.trySend(FeedEffect.ShowSnackbar(lastErrorMessage ?: "Sync failed. Will retry when online."))
             }
         }
     }

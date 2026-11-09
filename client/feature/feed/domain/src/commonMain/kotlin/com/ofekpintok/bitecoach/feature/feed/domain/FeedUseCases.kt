@@ -97,7 +97,8 @@ public class ParseAndLogMealUseCase(
     private val mealParser: MealParser,
     private val mealRepository: MealRepository,
     private val idGenerator: IdGenerator,
-    private val clockProvider: ClockProvider
+    private val clockProvider: ClockProvider,
+    private val timeZoneProvider: TimeZoneProvider = TimeZoneProvider { kotlinx.datetime.TimeZone.currentSystemDefault() }
 ) {
     private val parseMutex = Mutex()
     private val _activeParseSession = MutableStateFlow<ActiveParseSession>(ActiveParseSession.Idle)
@@ -191,8 +192,58 @@ public class ParseAndLogMealUseCase(
                         emit(ParseAndLogEvent.Failed(event.exception))
                     }
                     is ParseMealStreamEvent.Completed -> {
-                        val meal = buildOptimisticMeal(rawInput = trimmed, parsedMeal = event.meal)
-                        mealRepository.saveOptimisticMeal(meal).fold(
+                        val now = clockProvider.nowEpochMillis()
+                        val tz = timeZoneProvider.currentTimeZone()
+                        val today = LocalDateUtils.epochMillisToLocalDate(now, tz)
+                        val currentHour = LocalDateUtils.epochMillisToLocalHour(now, tz)
+                        val currentSlot = MealSlot.fromLocalTime(currentHour)
+
+                        val activeMeal = mealRepository.getActiveMealForSlot(today, currentSlot)
+                        val interaction = MealChatInteraction(
+                            id = idGenerator.newId(),
+                            rawInput = trimmed,
+                            openingText = event.meal.openingText,
+                            timestampEpochMillis = now
+                        )
+                        val newItems = event.meal.items.map { parsedItem ->
+                            val safeGrams = parsedItem.grams.coerceAtLeast(1)
+                            MealItem(
+                                id = idGenerator.newId(),
+                                name = parsedItem.name,
+                                emoji = parsedItem.emoji,
+                                portionDescription = parsedItem.portionDescription,
+                                grams = safeGrams,
+                                macros = parsedItem.macros
+                            )
+                        }
+
+                        val saveResult = if (activeMeal != null) {
+                            mealRepository.appendMealItems(
+                                clientId = activeMeal.clientId,
+                                newItems = newItems,
+                                newTotals = event.meal.totals,
+                                interaction = interaction,
+                                latestCoachTip = event.meal.coachTip
+                            )
+                        } else {
+                            val newMeal = Meal(
+                                clientId = idGenerator.newId(),
+                                serverId = null,
+                                timestampEpochMillis = now,
+                                rawInput = trimmed,
+                                openingText = event.meal.openingText,
+                                items = newItems,
+                                totals = event.meal.totals,
+                                coachTip = event.meal.coachTip,
+                                note = null,
+                                source = MealSource.AI,
+                                syncStatus = SyncStatus.PENDING,
+                                chatInteractions = listOf(interaction)
+                            )
+                            mealRepository.saveOptimisticMeal(newMeal)
+                        }
+
+                        saveResult.fold(
                             onSuccess = { saved ->
                                 _activeParseSession.value = ActiveParseSession.Idle
                                 _loggedMeals.trySend(saved)
@@ -348,18 +399,63 @@ public class AddMealNoteUseCase(
 }
 
 public class AddWaterGlassUseCase(
-    private val hydrationRepository: HydrationRepository
+    private val mealRepository: MealRepository,
+    private val idGenerator: IdGenerator,
+    private val clockProvider: ClockProvider,
+    private val timeZoneProvider: TimeZoneProvider = TimeZoneProvider { kotlinx.datetime.TimeZone.currentSystemDefault() }
 ) {
     public suspend operator fun invoke(
         date: LocalDate? = null,
         isReadOnly: Boolean = false
-    ): Result<Int> {
+    ): Result<Meal> {
         if (isReadOnly) {
             return Result.failure(
                 AppException.ValidationException("Cannot log water on a read-only date.")
             )
         }
-        return hydrationRepository.addGlass(date)
+        val now = clockProvider.nowEpochMillis()
+        val tz = timeZoneProvider.currentTimeZone()
+        val targetDate = date ?: LocalDateUtils.epochMillisToLocalDate(now, tz)
+        val currentHour = LocalDateUtils.epochMillisToLocalHour(now, tz)
+        val currentSlot = MealSlot.fromLocalTime(currentHour)
+
+        val activeMeal = mealRepository.getActiveMealForSlot(targetDate, currentSlot)
+        val interaction = MealChatInteraction(
+            id = idGenerator.newId(),
+            rawInput = "+1 glass of water",
+            openingText = "Logged 1 glass of water. Stay hydrated! 💧",
+            timestampEpochMillis = now
+        )
+
+        return if (activeMeal != null) {
+            mealRepository.appendMealWater(
+                clientId = activeMeal.clientId,
+                deltaWaterMl = HydrationConstants.WATER_GLASS_ML,
+                interaction = interaction
+            )
+        } else {
+            val waterMeal = Meal(
+                clientId = idGenerator.newId(),
+                serverId = null,
+                timestampEpochMillis = now,
+                rawInput = "+1 glass of water",
+                openingText = "Logged 1 glass of water. Stay hydrated! 💧",
+                items = emptyList(),
+                totals = MacroNutrients(
+                    calories = 0,
+                    proteinGrams = 0.0,
+                    carbsGrams = 0.0,
+                    fatGrams = 0.0,
+                    waterMl = HydrationConstants.WATER_GLASS_ML
+                ),
+                coachTip = "Staying hydrated supports energy levels and digestion.",
+                note = null,
+                source = MealSource.MANUAL,
+                syncStatus = SyncStatus.PENDING,
+                chatInteractions = listOf(interaction)
+            )
+            mealRepository.saveOptimisticMeal(waterMeal)
+        }
     }
 }
 

@@ -1,9 +1,11 @@
 package com.ofekpintok.bitecoach.feature.feed.data
 
+import com.ofekpintok.bitecoach.core.database.MealChatInteractionEntity
 import com.ofekpintok.bitecoach.core.database.MealEntity
 import com.ofekpintok.bitecoach.core.database.MealItemEntity
 import com.ofekpintok.bitecoach.core.model.MacroNutrients
 import com.ofekpintok.bitecoach.feature.feed.domain.Meal
+import com.ofekpintok.bitecoach.feature.feed.domain.MealChatInteraction
 import com.ofekpintok.bitecoach.feature.feed.domain.MealItem
 import com.ofekpintok.bitecoach.feature.feed.domain.MealSource
 import com.ofekpintok.bitecoach.feature.feed.domain.SyncStatus
@@ -44,6 +46,34 @@ public object MealMapper {
         macros = macros.toDomain()
     )
 
+    public fun MealChatInteraction.toDto(): MealChatInteractionDto = MealChatInteractionDto(
+        id = id,
+        rawInput = rawInput,
+        openingText = openingText,
+        timestampEpochMillis = timestampEpochMillis
+    )
+
+    public fun MealChatInteractionDto.toDomain(): MealChatInteraction = MealChatInteraction(
+        id = id,
+        rawInput = rawInput,
+        openingText = openingText,
+        timestampEpochMillis = timestampEpochMillis
+    )
+
+    public fun MealChatInteraction.toEntity(): MealChatInteractionEntity = MealChatInteractionEntity(
+        id = id,
+        rawInput = rawInput,
+        openingText = openingText,
+        timestampEpochMillis = timestampEpochMillis
+    )
+
+    public fun MealChatInteractionEntity.toDomain(): MealChatInteraction = MealChatInteraction(
+        id = id,
+        rawInput = rawInput,
+        openingText = openingText,
+        timestampEpochMillis = timestampEpochMillis
+    )
+
     public fun MealDto.toDomain(
         syncStatus: SyncStatus = SyncStatus.SYNCED
     ): Meal = Meal(
@@ -57,7 +87,17 @@ public object MealMapper {
         coachTip = coachTip,
         note = note,
         source = parseMealSource(source),
-        syncStatus = syncStatus
+        syncStatus = syncStatus,
+        chatInteractions = chatInteractions.map { it.toDomain() }.ifEmpty {
+            listOf(
+                MealChatInteraction(
+                    id = "chat_$clientId",
+                    rawInput = rawInput,
+                    openingText = openingText,
+                    timestampEpochMillis = timestampEpochMillis
+                )
+            )
+        }
     )
 
     public fun Meal.toCreateRequestDto(): CreateMealRequestDto = CreateMealRequestDto(
@@ -69,14 +109,19 @@ public object MealMapper {
         totals = totals.toDto(),
         coachTip = coachTip,
         note = note,
-        source = source.name
+        source = source.name,
+        chatInteractions = chatInteractions.map { it.toDto() }
     )
 
     public fun Meal.toPatchRequestDto(): PatchMealRequestDto = PatchMealRequestDto(
         items = items.map { it.toDto() },
         totals = totals.toDto(),
         note = note,
-        source = source.name
+        source = source.name,
+        rawInput = rawInput,
+        openingText = openingText,
+        coachTip = coachTip,
+        chatInteractions = chatInteractions.map { it.toDto() }
     )
 
     public fun MealItem.toEntity(): MealItemEntity = MealItemEntity(
@@ -123,7 +168,8 @@ public object MealMapper {
         note = note,
         source = source.name,
         syncStatus = syncStatus.name,
-        localRevision = localRevision
+        localRevision = localRevision,
+        chatInteractions = chatInteractions.map { it.toEntity() }
     )
 
     public fun MealEntity.toDomain(): Meal = Meal(
@@ -143,7 +189,17 @@ public object MealMapper {
         coachTip = coachTip,
         note = note,
         source = parseMealSource(source),
-        syncStatus = parseSyncStatus(syncStatus)
+        syncStatus = parseSyncStatus(syncStatus),
+        chatInteractions = chatInteractions.map { it.toDomain() }.ifEmpty {
+            listOf(
+                MealChatInteraction(
+                    id = "chat_$clientId",
+                    rawInput = rawInput,
+                    openingText = openingText,
+                    timestampEpochMillis = timestampEpochMillis
+                )
+            )
+        }
     )
 
     private fun parseMealSource(raw: String): MealSource =

@@ -250,21 +250,30 @@ public class MockBackendRouter(
             val normalizedPath = normalizePath(request.url.encodedPath)
             val serverId = normalizedPath.removePrefix("/meals/").trim()
             val existing = bucket.mealsByServerId[serverId]
-                ?: return@registerPrefix respondJson(
-                    content = """{"error":"Meal not found: $serverId"}""",
-                    status = HttpStatusCode.NotFound
-                )
 
             val bodyText = request.body.toByteArray().decodeToString()
             val payload = Json.parseToJsonElement(bodyText).jsonObject
-            val updated = buildJsonObject {
-                existing.forEach { (k, v) -> put(k, v) }
-                payload["items"]?.let { put("items", it) }
-                payload["totals"]?.let { put("totals", it) }
-                if (payload.containsKey("note")) {
-                    put("note", payload["note"] ?: JsonNull)
+            val updated = if (existing != null) {
+                buildJsonObject {
+                    existing.forEach { (k, v) -> put(k, v) }
+                    payload["items"]?.let { put("items", it) }
+                    payload["totals"]?.let { put("totals", it) }
+                    if (payload.containsKey("note")) {
+                        put("note", payload["note"] ?: JsonNull)
+                    }
+                    payload["source"]?.let { put("source", it) }
+                    payload["rawInput"]?.let { put("rawInput", it) }
+                    payload["openingText"]?.let { put("openingText", it) }
+                    payload["coachTip"]?.let { put("coachTip", it) }
+                    payload["chatInteractions"]?.let { put("chatInteractions", it) }
                 }
-                payload["source"]?.let { put("source", it) }
+            } else {
+                buildJsonObject {
+                    put("serverId", JsonPrimitive(serverId))
+                    put("clientId", JsonPrimitive("client_$serverId"))
+                    put("timestampEpochMillis", JsonPrimitive(kotlin.time.Clock.System.now().toEpochMilliseconds()))
+                    payload.forEach { (k, v) -> put(k, v) }
+                }
             }
             bucket.mealsByServerId[serverId] = updated
             respondJson(

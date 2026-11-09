@@ -6,6 +6,7 @@ import com.ofekpintok.bitecoach.core.common.TimeZoneProvider
 import com.ofekpintok.bitecoach.core.database.DailySummaryEntity
 import com.ofekpintok.bitecoach.core.model.HydrationConstants
 import com.ofekpintok.bitecoach.core.model.MacroNutrients
+import com.ofekpintok.bitecoach.core.model.MealSlot
 import com.ofekpintok.bitecoach.core.sync.SyncScheduler
 import com.ofekpintok.bitecoach.feature.feed.api.DailyThreadSummary
 import com.ofekpintok.bitecoach.feature.feed.api.FeedCacheCleaner
@@ -18,6 +19,7 @@ import com.ofekpintok.bitecoach.feature.feed.domain.DailyLog
 import com.ofekpintok.bitecoach.feature.feed.domain.HydrationRepository
 import com.ofekpintok.bitecoach.feature.feed.domain.LocalDateUtils
 import com.ofekpintok.bitecoach.feature.feed.domain.Meal
+import com.ofekpintok.bitecoach.feature.feed.domain.MealChatInteraction
 import com.ofekpintok.bitecoach.feature.feed.domain.MealItem
 import com.ofekpintok.bitecoach.feature.feed.domain.MealRepository
 import com.ofekpintok.bitecoach.feature.feed.domain.MealSource
@@ -100,6 +102,103 @@ public class MealRepositoryImpl(
         )
     }
 
+    override suspend fun getActiveMealForSlot(date: LocalDate, slot: MealSlot): Meal? {
+        val allMeals = localDataSource.getAllMeals()
+        val tz = timeZoneProvider.currentTimeZone()
+        return allMeals
+            .filter { meal ->
+                val mealDate = LocalDateUtils.epochMillisToLocalDate(meal.timestampEpochMillis, tz)
+                val mealHour = LocalDateUtils.epochMillisToLocalHour(meal.timestampEpochMillis, tz)
+                val mealSlot = MealSlot.fromLocalTime(mealHour)
+                mealDate == date && mealSlot == slot
+            }
+            .maxByOrNull { it.timestampEpochMillis }
+    }
+
+    override suspend fun appendMealItems(
+        clientId: String,
+        newItems: List<MealItem>,
+        newTotals: MacroNutrients,
+        interaction: MealChatInteraction,
+        latestCoachTip: String
+    ): Result<Meal> {
+        val updatedMeal = localDataSource.updateLocalMealEdit(clientId) { existing ->
+            val mergedItems = existing.items + newItems
+            val mergedTotals = existing.totals + newTotals
+            val mergedInteractions = (existing.chatInteractions.ifEmpty {
+                listOf(
+                    MealChatInteraction(
+                        id = "init_${existing.clientId}",
+                        rawInput = existing.rawInput,
+                        openingText = existing.openingText,
+                        timestampEpochMillis = existing.timestampEpochMillis
+                    )
+                )
+            } + interaction).distinctBy { it.id }
+            val combinedRaw = mergedInteractions.joinToString("\n") { it.rawInput }
+            val tip = if (latestCoachTip.isNotBlank()) latestCoachTip else existing.coachTip
+            existing.copy(
+                items = mergedItems,
+                totals = mergedTotals,
+                rawInput = combinedRaw,
+                openingText = interaction.openingText.ifBlank { existing.openingText },
+                coachTip = tip,
+                chatInteractions = mergedInteractions,
+                syncStatus = SyncStatus.PENDING
+            )
+        } ?: return Result.failure(AppException.ValidationException("Meal not found: $clientId"))
+
+        syncScheduler.enqueueMealSync(clientId)
+
+        val mealMutex = syncMutexFor(clientId)
+        if (mealMutex.isLocked) {
+            return Result.success(updatedMeal)
+        }
+
+        syncPendingMeal(clientId)
+        val latest = localDataSource.getMealByClientId(clientId) ?: updatedMeal
+        return Result.success(latest)
+    }
+
+    override suspend fun appendMealWater(
+        clientId: String,
+        deltaWaterMl: Int,
+        interaction: MealChatInteraction
+    ): Result<Meal> {
+        val updatedMeal = localDataSource.updateLocalMealEdit(clientId) { existing ->
+            val mergedTotals = existing.totals.copy(waterMl = existing.totals.waterMl + deltaWaterMl)
+            val mergedInteractions = (existing.chatInteractions.ifEmpty {
+                listOf(
+                    MealChatInteraction(
+                        id = "init_${existing.clientId}",
+                        rawInput = existing.rawInput,
+                        openingText = existing.openingText,
+                        timestampEpochMillis = existing.timestampEpochMillis
+                    )
+                )
+            } + interaction).distinctBy { it.id }
+            val combinedRaw = mergedInteractions.joinToString("\n") { it.rawInput }
+            existing.copy(
+                totals = mergedTotals,
+                rawInput = combinedRaw,
+                openingText = interaction.openingText.ifBlank { existing.openingText },
+                chatInteractions = mergedInteractions,
+                syncStatus = SyncStatus.PENDING
+            )
+        } ?: return Result.failure(AppException.ValidationException("Meal not found: $clientId"))
+
+        syncScheduler.enqueueMealSync(clientId)
+
+        val mealMutex = syncMutexFor(clientId)
+        if (mealMutex.isLocked) {
+            return Result.success(updatedMeal)
+        }
+
+        syncPendingMeal(clientId)
+        val latest = localDataSource.getMealByClientId(clientId) ?: updatedMeal
+        return Result.success(latest)
+    }
+
     override suspend fun updateMealPortions(
         clientId: String,
         updatedItems: List<MealItem>,
@@ -170,7 +269,12 @@ public class MealRepositoryImpl(
                 val remoteResult = if (serverId == null) {
                     remoteDataSource.createMeal(existing.toCreateRequestDto())
                 } else {
-                    remoteDataSource.patchMeal(serverId, existing.toPatchRequestDto())
+                    val patchResult = remoteDataSource.patchMeal(serverId, existing.toPatchRequestDto())
+                    if (patchResult.isFailure && (patchResult.exceptionOrNull() as? AppException.NetworkException)?.httpCode == 404) {
+                        remoteDataSource.createMeal(existing.toCreateRequestDto())
+                    } else {
+                        patchResult
+                    }
                 }
 
                 val foldResult = remoteResult.fold(
