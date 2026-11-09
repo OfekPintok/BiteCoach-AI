@@ -287,6 +287,40 @@ public class MockBackendRouter(
             val silverStreak = calculateTierStreak { _, water, _ -> goalWater > 0.0 && water >= goalWater }
             val goldStreak = calculateTierStreak { cal, _, _ -> goalCal > 0.0 && cal >= (goalCal * 0.85) && cal <= (goalCal * 1.15) }
 
+            val bronzeDays = bronzeStreak["currentStreakDays"]?.jsonPrimitive?.intOrNull ?: 0
+            val silverDays = silverStreak["currentStreakDays"]?.jsonPrimitive?.intOrNull ?: 0
+            val goldDays = goldStreak["currentStreakDays"]?.jsonPrimitive?.intOrNull ?: 0
+
+            val badgesArray = listOf(
+                buildJsonObject {
+                    put("id", JsonPrimitive("streak_7d"))
+                    put("tier", JsonPrimitive("BRONZE"))
+                    put("title", JsonPrimitive("7-Day Logger"))
+                    put("description", JsonPrimitive("Log meals 7 days in a row"))
+                    put("unlocked", JsonPrimitive(bronzeDays >= 7))
+                    put("currentProgress", JsonPrimitive(bronzeDays.coerceAtMost(7)))
+                    put("target", JsonPrimitive(7))
+                },
+                buildJsonObject {
+                    put("id", JsonPrimitive("water_5d"))
+                    put("tier", JsonPrimitive("SILVER"))
+                    put("title", JsonPrimitive("Hydration Hero"))
+                    put("description", JsonPrimitive("Hit water goal 5 days in a row"))
+                    put("unlocked", JsonPrimitive(silverDays >= 5))
+                    put("currentProgress", JsonPrimitive(silverDays.coerceAtMost(5)))
+                    put("target", JsonPrimitive(5))
+                },
+                buildJsonObject {
+                    put("id", JsonPrimitive("calorie_3d"))
+                    put("tier", JsonPrimitive("GOLD"))
+                    put("title", JsonPrimitive("Calorie Master"))
+                    put("description", JsonPrimitive("Stay within calorie target 3 days in a row"))
+                    put("unlocked", JsonPrimitive(goldDays >= 3))
+                    put("currentProgress", JsonPrimitive(goldDays.coerceAtMost(3)))
+                    put("target", JsonPrimitive(3))
+                }
+            )
+
             val responseObj = buildJsonObject {
                 put("range", JsonPrimitive(rangeParam))
                 put("series", JsonArray(seriesArray))
@@ -309,6 +343,7 @@ public class MockBackendRouter(
                     }
                 )
                 put("activityStrip", JsonArray(activityStripArray))
+                put("badges", JsonArray(badgesArray))
             }
 
             respondJson(

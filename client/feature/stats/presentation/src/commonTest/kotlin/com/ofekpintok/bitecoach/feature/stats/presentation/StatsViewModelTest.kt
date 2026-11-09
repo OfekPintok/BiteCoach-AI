@@ -100,6 +100,26 @@ class StatsViewModelTest {
         ),
         activityStrip = listOf(
             com.ofekpintok.bitecoach.feature.stats.domain.DayActivity("2026-11-08", com.ofekpintok.bitecoach.feature.stats.domain.StreakTier.GOLD, isToday = true)
+        ),
+        badges = listOf(
+            com.ofekpintok.bitecoach.feature.stats.domain.Badge(
+                id = "streak_7d",
+                tier = com.ofekpintok.bitecoach.feature.stats.domain.StreakTier.BRONZE,
+                title = "Consistency Starter",
+                description = "Log meals for 7 days in a row",
+                isUnlocked = true,
+                currentProgress = 14,
+                target = 7,
+            ),
+            com.ofekpintok.bitecoach.feature.stats.domain.Badge(
+                id = "water_5d",
+                tier = com.ofekpintok.bitecoach.feature.stats.domain.StreakTier.SILVER,
+                title = "Hydration Hero",
+                description = "Hit your hydration target for 5 days",
+                isUnlocked = false,
+                currentProgress = 3,
+                target = 5,
+            )
         )
     )
 
@@ -143,6 +163,18 @@ class StatsViewModelTest {
             assertEquals(1, state.activityStrip.size)
             assertEquals(com.ofekpintok.bitecoach.feature.stats.domain.StreakTier.GOLD, state.activityStrip[0].highestTier)
             assertTrue(state.activityStrip[0].isToday)
+
+            // Badges assertions
+            assertEquals(2, state.badges.size)
+            val badge1 = state.badges[0]
+            assertEquals("streak_7d", badge1.id)
+            assertTrue(badge1.isUnlocked)
+            assertEquals(1.0f, badge1.progressPercent)
+            val badge2 = state.badges[1]
+            assertEquals("water_5d", badge2.id)
+            assertFalse(badge2.isUnlocked)
+            assertEquals("3/5", badge2.progressFraction)
+            assertEquals(0.6f, badge2.progressPercent, 0.001f)
         }
     }
 

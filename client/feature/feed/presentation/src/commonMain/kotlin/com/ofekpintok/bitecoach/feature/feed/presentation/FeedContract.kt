@@ -127,31 +127,40 @@ public data class NutritionHudUi(
 
 public sealed interface FeedItemUi {
     public val key: String
+    public val contentType: String
 
     public data class SlotHeader(
         override val key: String,
         val slot: MealSlot,
         val isToday: Boolean
-    ) : FeedItemUi
+    ) : FeedItemUi {
+        override val contentType: String get() = "slot_header"
+    }
 
     public data class UserMessage(
         override val key: String,
         val mealClientId: String,
         val text: String,
         val timeFormatted: String
-    ) : FeedItemUi
+    ) : FeedItemUi {
+        override val contentType: String get() = "user_message"
+    }
 
     public data class AiOpening(
         override val key: String,
         val mealClientId: String,
         val text: String
-    ) : FeedItemUi
+    ) : FeedItemUi {
+        override val contentType: String get() = "ai_opening"
+    }
 
     public data class FoodItem(
         override val key: String,
         val mealClientId: String,
         val item: MealItem
-    ) : FeedItemUi
+    ) : FeedItemUi {
+        override val contentType: String get() = "food_item"
+    }
 
     public data class WaterItem(
         override val key: String,
@@ -161,7 +170,9 @@ public sealed interface FeedItemUi {
         val glassesAdded: Double,
         val totalDayGlassesConsumed: Double,
         val glassGoal: Int
-    ) : FeedItemUi
+    ) : FeedItemUi {
+        override val contentType: String get() = "water_item"
+    }
 
     public data class UnifiedMealCard(
         override val key: String,
@@ -174,7 +185,9 @@ public sealed interface FeedItemUi {
         val note: String?,
         val syncStatus: SyncStatus,
         val isEditable: Boolean
-    ) : FeedItemUi
+    ) : FeedItemUi {
+        override val contentType: String get() = "unified_meal_card"
+    }
 
     public data class MealSummary(
         override val key: String,
@@ -185,13 +198,17 @@ public sealed interface FeedItemUi {
         val remainingDailyCalories: Int,
         val note: String?,
         val isEditable: Boolean
-    ) : FeedItemUi
+    ) : FeedItemUi {
+        override val contentType: String get() = "meal_summary"
+    }
 
     public data class CoachTip(
         override val key: String,
         val mealClientId: String,
         val tip: String
-    ) : FeedItemUi
+    ) : FeedItemUi {
+        override val contentType: String get() = "coach_tip"
+    }
 
     public data class LoggedRow(
         override val key: String,
@@ -199,19 +216,25 @@ public sealed interface FeedItemUi {
         val slot: MealSlot,
         val calories: Int,
         val syncStatus: SyncStatus
-    ) : FeedItemUi
+    ) : FeedItemUi {
+        override val contentType: String get() = "logged_row"
+    }
 
     public data class Parsing(
         override val key: String = "in_flight_parsing",
         val rawInput: String,
         val statusMessage: String
-    ) : FeedItemUi
+    ) : FeedItemUi {
+        override val contentType: String get() = "parsing"
+    }
 
     public data class ParseError(
         override val key: String = "in_flight_parse_error",
         val rawInput: String,
         val errorMessage: String
-    ) : FeedItemUi
+    ) : FeedItemUi {
+        override val contentType: String get() = "parse_error"
+    }
 }
 
 public data class EditPortionItemUi(

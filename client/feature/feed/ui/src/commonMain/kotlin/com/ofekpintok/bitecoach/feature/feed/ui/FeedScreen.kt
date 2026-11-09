@@ -308,7 +308,10 @@ public fun FeedScreen(
                 ),
                 verticalArrangement = Arrangement.spacedBy(12.dp)
             ) {
-                item(key = "hud_header") {
+                item(
+                    key = "hud_header",
+                    contentType = "hud_header"
+                ) {
                     NutritionHud(
                         hud = state.hud,
                         isReadOnly = state.mode.isReadOnly,
@@ -317,7 +320,10 @@ public fun FeedScreen(
                 }
 
                 if (state.showEmptyState) {
-                    item(key = "empty_state_card") {
+                    item(
+                        key = "empty_state_card",
+                        contentType = "empty_state"
+                    ) {
                         EmptyStateAssistantCard(
                             quickStartSlot = emptyStateSuggestionsSlot
                         )
@@ -325,14 +331,9 @@ public fun FeedScreen(
                 } else {
                     items(
                         items = state.timeline,
-                        key = { it.key }
+                        key = { it.key },
+                        contentType = { it.contentType }
                     ) { feedItem ->
-                        DisposableEffect(feedItem.key) {
-                            println("[FeedScrollDiag] Item COMPOSED: key=${feedItem.key}")
-                            onDispose {
-                                println("[FeedScrollDiag] Item DISPOSED: key=${feedItem.key}")
-                            }
-                        }
                         when (feedItem) {
                             is FeedItemUi.SlotHeader -> SlotHeaderRow(
                                 slot = feedItem.slot,
@@ -1125,13 +1126,15 @@ public fun UnifiedMealCard(
                                 overflow = TextOverflow.Ellipsis
                             )
                         } else {
-                            val titleAnnotated = buildAnnotatedString {
-                                withStyle(SpanStyle(color = BiteCoachColors.TextPrimary, fontWeight = FontWeight.Bold)) {
-                                    append(food.name)
-                                }
-                                if (food.portionDescription.isNotBlank()) {
-                                    withStyle(SpanStyle(color = BiteCoachColors.TextMuted, fontWeight = FontWeight.Normal)) {
-                                        append(" • ${food.portionDescription}")
+                            val titleAnnotated = remember(food.name, food.portionDescription) {
+                                buildAnnotatedString {
+                                    withStyle(SpanStyle(color = BiteCoachColors.TextPrimary, fontWeight = FontWeight.Bold)) {
+                                        append(food.name)
+                                    }
+                                    if (food.portionDescription.isNotBlank()) {
+                                        withStyle(SpanStyle(color = BiteCoachColors.TextMuted, fontWeight = FontWeight.Normal)) {
+                                            append(" • ${food.portionDescription}")
+                                        }
                                     }
                                 }
                             }
@@ -2064,6 +2067,11 @@ private fun ParsingInFlightCard(
     }
 }
 
+private val SharedShimmerAnimationSpec = infiniteRepeatable<Float>(
+    animation = tween(1200, easing = LinearEasing),
+    repeatMode = RepeatMode.Restart
+)
+
 @Composable
 private fun ParsingShimmerSkeleton(
     modifier: Modifier = Modifier
@@ -2072,10 +2080,7 @@ private fun ParsingShimmerSkeleton(
     val translateAnim by transition.animateFloat(
         initialValue = 0f,
         targetValue = 1000f,
-        animationSpec = androidx.compose.animation.core.infiniteRepeatable(
-            animation = androidx.compose.animation.core.tween(1200, easing = androidx.compose.animation.core.LinearEasing),
-            repeatMode = androidx.compose.animation.core.RepeatMode.Restart
-        ),
+        animationSpec = SharedShimmerAnimationSpec,
         label = "sharedShimmerTranslate"
     )
 

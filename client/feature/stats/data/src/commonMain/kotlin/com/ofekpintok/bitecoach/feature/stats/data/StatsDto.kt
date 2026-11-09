@@ -1,5 +1,6 @@
 package com.ofekpintok.bitecoach.feature.stats.data
 
+import com.ofekpintok.bitecoach.feature.stats.domain.Badge
 import com.ofekpintok.bitecoach.feature.stats.domain.DayActivity
 import com.ofekpintok.bitecoach.feature.stats.domain.StatsMetric
 import com.ofekpintok.bitecoach.feature.stats.domain.StatsPoint
@@ -18,6 +19,7 @@ internal data class StatsDto(
     @SerialName("goals") val goals: StatsGoalsDto = StatsGoalsDto(),
     @SerialName("streaks") val streaks: StatsStreaksDto? = null,
     @SerialName("activityStrip") val activityStrip: List<StatsDayActivityDto> = emptyList(),
+    @SerialName("badges") val badges: List<StatsBadgeDto> = emptyList(),
 )
 
 @Serializable
@@ -60,6 +62,17 @@ internal data class StatsDayActivityDto(
     @SerialName("isToday") val isToday: Boolean = false,
 )
 
+@Serializable
+internal data class StatsBadgeDto(
+    @SerialName("id") val id: String,
+    @SerialName("tier") val tier: String = "BRONZE",
+    @SerialName("title") val title: String = "",
+    @SerialName("description") val description: String = "",
+    @SerialName("unlocked") val unlocked: Boolean = false,
+    @SerialName("currentProgress") val currentProgress: Int = 0,
+    @SerialName("target") val target: Int = 1,
+)
+
 internal fun StatsDto.toDomain(range: StatsRange): StatsTrends {
     val caloriesPoints = series.map { StatsPoint(it.date, it.calories) }
     val proteinPoints = series.map { StatsPoint(it.date, it.protein) }
@@ -83,6 +96,18 @@ internal fun StatsDto.toDomain(range: StatsRange): StatsTrends {
         )
     }
 
+    val domainBadges = badges.map {
+        Badge(
+            id = it.id,
+            tier = runCatching { StreakTier.valueOf(it.tier.uppercase()) }.getOrDefault(StreakTier.BRONZE),
+            title = it.title,
+            description = it.description,
+            isUnlocked = it.unlocked,
+            currentProgress = it.currentProgress,
+            target = it.target,
+        )
+    }
+
     return StatsTrends(
         range = range,
         metricPoints = mapOf(
@@ -101,5 +126,6 @@ internal fun StatsDto.toDomain(range: StatsRange): StatsTrends {
         ),
         streaks = domainStreaks,
         activityStrip = domainStrip,
+        badges = domainBadges,
     )
 }

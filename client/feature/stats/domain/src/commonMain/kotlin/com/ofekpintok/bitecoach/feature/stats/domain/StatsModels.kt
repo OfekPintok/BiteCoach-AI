@@ -55,10 +55,21 @@ public data class DailyMetricRecord(
     val hasEntry: Boolean,
 )
 
+public data class Badge(
+    val id: String,
+    val tier: StreakTier,
+    val title: String,
+    val description: String,
+    val isUnlocked: Boolean,
+    val currentProgress: Int,
+    val target: Int,
+)
+
 public data class StatsTrends(
     val range: StatsRange,
     val metricPoints: Map<StatsMetric, List<StatsPoint>>,
     val goals: Map<StatsMetric, Double>,
     val streaks: StreaksInfo? = null,
     val activityStrip: List<DayActivity> = emptyList(),
+    val badges: List<Badge> = emptyList(),
 )

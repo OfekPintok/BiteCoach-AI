@@ -1,5 +1,6 @@
 package com.ofekpintok.bitecoach.feature.stats.ui
 
+import androidx.compose.foundation.BorderStroke
 import androidx.compose.foundation.background
 import androidx.compose.foundation.border
 import androidx.compose.foundation.clickable
@@ -29,7 +30,9 @@ import androidx.compose.runtime.Composable
 import androidx.compose.runtime.remember
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
+import androidx.compose.ui.draw.alpha
 import androidx.compose.ui.draw.clip
+import androidx.compose.ui.graphics.Brush
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.style.TextAlign
@@ -39,6 +42,9 @@ import com.ofekpintok.bitecoach.core.designsystem.BcCard
 import com.ofekpintok.bitecoach.core.designsystem.BiteCoachColors
 import com.ofekpintok.bitecoach.core.designsystem.resources.Res
 import com.ofekpintok.bitecoach.core.designsystem.resources.action_retry
+import com.ofekpintok.bitecoach.core.designsystem.resources.stats_badge_progress_format
+import com.ofekpintok.bitecoach.core.designsystem.resources.stats_badge_unlocked_label
+import com.ofekpintok.bitecoach.core.designsystem.resources.stats_badges_header
 import com.ofekpintok.bitecoach.core.designsystem.resources.stats_daily_average
 import com.ofekpintok.bitecoach.core.designsystem.resources.stats_empty_subtitle
 import com.ofekpintok.bitecoach.core.designsystem.resources.stats_empty_title
@@ -70,6 +76,7 @@ import com.ofekpintok.bitecoach.core.designsystem.resources.unit_ml
 import com.ofekpintok.bitecoach.feature.stats.domain.StatsMetric
 import com.ofekpintok.bitecoach.feature.stats.domain.StatsRange
 import com.ofekpintok.bitecoach.feature.stats.domain.StreakTier
+import com.ofekpintok.bitecoach.feature.stats.presentation.BadgeUiModel
 import com.ofekpintok.bitecoach.feature.stats.presentation.DayActivityUi
 import com.ofekpintok.bitecoach.feature.stats.presentation.StatsAction
 import com.ofekpintok.bitecoach.feature.stats.presentation.StatsUiState
@@ -137,6 +144,11 @@ public fun StatsScreen(
                         state = state,
                     )
                 }
+            }
+
+            // Achievements / Badges Section
+            if (state.badges.isNotEmpty()) {
+                BadgesSection(badges = state.badges)
             }
         }
     }
@@ -573,6 +585,176 @@ private fun StreakTile(
                     text = if (card.isTodayCompleted) "✓" else "⏳",
                     fontSize = 10.sp,
                     color = if (card.isTodayCompleted) BiteCoachColors.PrimaryEmerald else BiteCoachColors.TextMuted,
+                )
+            }
+        }
+    }
+}
+
+@Composable
+private fun BadgesSection(
+    badges: List<BadgeUiModel>,
+    modifier: Modifier = Modifier,
+) {
+    Column(
+        modifier = modifier.fillMaxWidth(),
+        verticalArrangement = Arrangement.spacedBy(8.dp),
+    ) {
+        Text(
+            text = stringResource(Res.string.stats_badges_header),
+            fontSize = 11.sp,
+            fontWeight = FontWeight.Bold,
+            color = BiteCoachColors.TextSecondary,
+            letterSpacing = 1.sp,
+        )
+
+        badges.forEach { badge ->
+            MetallicPillBadge(badge = badge)
+        }
+    }
+}
+
+@Composable
+private fun MetallicPillBadge(
+    badge: BadgeUiModel,
+    modifier: Modifier = Modifier,
+) {
+    val tierGradient = remember(badge.tier) {
+        when (badge.tier) {
+            StreakTier.GOLD -> Brush.horizontalGradient(
+                listOf(
+                    Color(0xFFFFDF00),
+                    Color(0xFFD4AF37),
+                    Color(0xFFF59E0B),
+                    Color(0xFFFFE57F),
+                )
+            )
+            StreakTier.SILVER -> Brush.horizontalGradient(
+                listOf(
+                    Color(0xFFE2E8F0),
+                    Color(0xFF94A3B8),
+                    Color(0xFFCBD5E1),
+                    Color(0xFFF1F5F9),
+                )
+            )
+            StreakTier.BRONZE -> Brush.horizontalGradient(
+                listOf(
+                    Color(0xFFD97706),
+                    Color(0xFFB45309),
+                    Color(0xFF78350F),
+                    Color(0xFFFBBF24),
+                )
+            )
+            StreakTier.NONE -> Brush.horizontalGradient(
+                listOf(
+                    BiteCoachColors.BorderSlate,
+                    BiteCoachColors.BorderSlate,
+                )
+            )
+        }
+    }
+
+    val alphaModifier = if (badge.isUnlocked) Modifier else Modifier.alpha(0.5f)
+
+    Box(
+        modifier = modifier
+            .fillMaxWidth()
+            .then(alphaModifier)
+            .clip(RoundedCornerShape(16.dp))
+            .background(BiteCoachColors.SurfaceWhite)
+            .border(
+                border = BorderStroke(1.5.dp, tierGradient),
+                shape = RoundedCornerShape(16.dp),
+            )
+            .padding(horizontal = 16.dp, vertical = 12.dp),
+    ) {
+        Row(
+            modifier = Modifier.fillMaxWidth(),
+            horizontalArrangement = Arrangement.spacedBy(12.dp),
+            verticalAlignment = Alignment.CenterVertically,
+        ) {
+            // Flame Icon with metallic circle
+            Box(
+                modifier = Modifier
+                    .size(40.dp)
+                    .clip(CircleShape)
+                    .background(tierGradient),
+                contentAlignment = Alignment.Center,
+            ) {
+                Text(
+                    text = "🔥",
+                    fontSize = 20.sp,
+                )
+            }
+
+            // Title, Description and Progress bar
+            Column(
+                modifier = Modifier.weight(1f),
+                verticalArrangement = Arrangement.spacedBy(2.dp),
+            ) {
+                Text(
+                    text = badge.title,
+                    fontSize = 14.sp,
+                    fontWeight = FontWeight.Bold,
+                    color = BiteCoachColors.TextPrimary,
+                )
+                Text(
+                    text = badge.description,
+                    fontSize = 12.sp,
+                    fontWeight = FontWeight.Normal,
+                    color = BiteCoachColors.TextSecondary,
+                    maxLines = 1,
+                )
+
+                if (!badge.isUnlocked) {
+                    Spacer(modifier = Modifier.height(4.dp))
+                    Box(
+                        modifier = Modifier
+                            .fillMaxWidth()
+                            .height(4.dp)
+                            .clip(RoundedCornerShape(2.dp))
+                            .background(BiteCoachColors.SurfaceSubtle),
+                    ) {
+                        val progressFraction = badge.progressPercent.coerceIn(0f, 1f)
+                        if (progressFraction > 0f) {
+                            Box(
+                                modifier = Modifier
+                                    .fillMaxWidth(progressFraction)
+                                    .height(4.dp)
+                                    .clip(RoundedCornerShape(2.dp))
+                                    .background(tierGradient),
+                            )
+                        }
+                    }
+                }
+            }
+
+            // Unlocked pill or progress counter
+            if (badge.isUnlocked) {
+                Box(
+                    modifier = Modifier
+                        .clip(CircleShape)
+                        .background(tierGradient)
+                        .padding(horizontal = 10.dp, vertical = 4.dp),
+                    contentAlignment = Alignment.Center,
+                ) {
+                    Text(
+                        text = stringResource(Res.string.stats_badge_unlocked_label),
+                        fontSize = 11.sp,
+                        fontWeight = FontWeight.Bold,
+                        color = Color.White,
+                    )
+                }
+            } else {
+                Text(
+                    text = stringResource(
+                        Res.string.stats_badge_progress_format,
+                        badge.currentProgress,
+                        badge.target,
+                    ),
+                    fontSize = 12.sp,
+                    fontWeight = FontWeight.SemiBold,
+                    color = BiteCoachColors.TextSecondary,
                 )
             }
         }

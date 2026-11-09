@@ -13,7 +13,20 @@ public data class StatsUiState(
     val chart: ChartUiModel? = null,
     val streaks: StreaksUiModel? = null,
     val activityStrip: List<DayActivityUi> = emptyList(),
+    val badges: List<BadgeUiModel> = emptyList(),
     val errorMessage: String? = null,
+)
+
+public data class BadgeUiModel(
+    val id: String,
+    val tier: StreakTier,
+    val title: String,
+    val description: String,
+    val isUnlocked: Boolean,
+    val currentProgress: Int,
+    val target: Int,
+    val progressFraction: String,
+    val progressPercent: Float,
 )
 
 public data class ChartUiModel(

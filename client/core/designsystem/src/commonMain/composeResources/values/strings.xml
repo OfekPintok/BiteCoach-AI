@@ -266,5 +266,10 @@
     <string name="stats_streak_best_count">Best: %1$d</string>
     <string name="stats_streak_today_done">Done today</string>
     <string name="stats_streak_in_progress">In progress</string>
+
+    <!-- Achievements & Badges (Epic 6 Slice 3) -->
+    <string name="stats_badges_header">ACHIEVEMENTS</string>
+    <string name="stats_badge_progress_format">%1$d/%2$d</string>
+    <string name="stats_badge_unlocked_label">Unlocked</string>
 </resources>
 

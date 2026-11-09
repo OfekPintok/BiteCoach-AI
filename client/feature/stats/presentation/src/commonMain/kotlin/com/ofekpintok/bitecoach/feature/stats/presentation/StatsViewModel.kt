@@ -81,6 +81,26 @@ public class StatsViewModel(
                 isToday = day.isToday,
             )
         }
+        val badges = trends?.badges.orEmpty().map { b ->
+            val percent = if (b.target > 0) {
+                (b.currentProgress.toFloat() / b.target).coerceIn(0f, 1f)
+            } else if (b.isUnlocked) {
+                1f
+            } else {
+                0f
+            }
+            BadgeUiModel(
+                id = b.id,
+                tier = b.tier,
+                title = b.title,
+                description = b.description,
+                isUnlocked = b.isUnlocked,
+                currentProgress = b.currentProgress,
+                target = b.target,
+                progressFraction = "${b.currentProgress}/${b.target}",
+                progressPercent = percent,
+            )
+        }
         StatsUiState(
             isLoading = matchingTrends == null && error == null,
             isRefreshing = refreshing,
@@ -89,6 +109,7 @@ public class StatsViewModel(
             chart = chart,
             streaks = streaks,
             activityStrip = activityStrip,
+            badges = badges,
             errorMessage = error,
         )
     }.stateIn(

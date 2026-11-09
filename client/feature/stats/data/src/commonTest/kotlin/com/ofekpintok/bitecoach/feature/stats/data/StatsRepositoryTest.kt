@@ -50,6 +50,17 @@ class StatsRepositoryTest {
             },
             "activityStrip": [
                 { "date": "2026-11-08", "highestTier": "GOLD", "isToday": true }
+            ],
+            "badges": [
+                {
+                    "id": "streak_7d",
+                    "tier": "BRONZE",
+                    "title": "7-Day Streak",
+                    "description": "Log meals 7 days in a row",
+                    "unlocked": true,
+                    "currentProgress": 7,
+                    "target": 7
+                }
             ]
         }
     """.trimIndent()
@@ -111,6 +122,15 @@ class StatsRepositoryTest {
             assertEquals(5, trends.streaks?.bronze?.currentStreakDays)
             assertEquals(1, trends.activityStrip.size)
             assertEquals(com.ofekpintok.bitecoach.feature.stats.domain.StreakTier.GOLD, trends.activityStrip[0].highestTier)
+
+            // Badges assertions
+            assertEquals(1, trends.badges.size)
+            val badge = trends.badges[0]
+            assertEquals("streak_7d", badge.id)
+            assertEquals(com.ofekpintok.bitecoach.feature.stats.domain.StreakTier.BRONZE, badge.tier)
+            assertTrue(badge.isUnlocked)
+            assertEquals(7, badge.currentProgress)
+            assertEquals(7, badge.target)
         }
     }
 
