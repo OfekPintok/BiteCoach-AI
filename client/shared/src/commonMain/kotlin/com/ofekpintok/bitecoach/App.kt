@@ -83,15 +83,41 @@ public fun App(
     val drawerState = rememberDrawerState(initialValue = DrawerValue.Closed)
     val coroutineScope = rememberCoroutineScope()
 
+    val resolvedStart = if (startResolver != null) {
+        startResolver.observeStartDestination().collectAsState(initial = null).value
+    } else {
+        null
+    }
+
     if (startResolver != null) {
-        val resolvedStart by startResolver.observeStartDestination().collectAsState(initial = null)
         LaunchedEffect(resolvedStart) {
             val destination = resolvedStart ?: return@LaunchedEffect
             navigator.switchTopLevel(destination)
         }
+
+        if (resolvedStart == null) {
+            BiteCoachTheme {
+                Box(
+                    modifier = Modifier
+                        .fillMaxSize()
+                        .background(BiteCoachColors.BackgroundSlate)
+                        .statusBarsPadding()
+                        .navigationBarsPadding(),
+                )
+            }
+            return
+        }
     }
 
-    val currentKey by navigator.currentKey.collectAsState()
+    val currentKeyFromNav by navigator.currentKey.collectAsState()
+    val currentKey = if (startResolver != null && resolvedStart != null && navigator.backStack.value == listOf(LogKey())) {
+        remember(resolvedStart) {
+            navigator.switchTopLevel(resolvedStart)
+            resolvedStart
+        }
+    } else {
+        currentKeyFromNav
+    }
     val isFullScreenGate = currentKey is OnboardingKey ||
         currentKey is AuthKey ||
         (currentKey as? ProfileKey)?.mode == ProfileMode.ONBOARDING
