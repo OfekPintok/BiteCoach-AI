@@ -9,16 +9,38 @@ import com.ofekpintok.bitecoach.feature.stats.domain.StatsPoint
 import com.ofekpintok.bitecoach.feature.stats.domain.StatsRange
 import com.ofekpintok.bitecoach.feature.stats.domain.StatsRepository
 import com.ofekpintok.bitecoach.feature.stats.domain.StatsTrends
+import kotlinx.coroutines.Dispatchers
+import kotlinx.coroutines.ExperimentalCoroutinesApi
 import kotlinx.coroutines.flow.Flow
 import kotlinx.coroutines.flow.MutableStateFlow
+import kotlinx.coroutines.test.StandardTestDispatcher
+import kotlinx.coroutines.test.advanceUntilIdle
+import kotlinx.coroutines.test.resetMain
 import kotlinx.coroutines.test.runTest
+import kotlinx.coroutines.test.setMain
+import kotlin.test.AfterTest
+import kotlin.test.BeforeTest
 import kotlin.test.Test
 import kotlin.test.assertEquals
 import kotlin.test.assertFalse
 import kotlin.test.assertNotNull
 import kotlin.test.assertTrue
 
+@OptIn(ExperimentalCoroutinesApi::class)
 class StatsViewModelTest {
+
+    private val testDispatcher = StandardTestDispatcher()
+    private val dispatchers = TestDispatcherProvider(testDispatcher)
+
+    @BeforeTest
+    fun setUp() {
+        Dispatchers.setMain(testDispatcher)
+    }
+
+    @AfterTest
+    fun tearDown() {
+        Dispatchers.resetMain()
+    }
 
     private class FakeStatsRepository : StatsRepository {
         val trends7DFlow = MutableStateFlow<StatsTrends?>(null)
@@ -70,6 +92,14 @@ class StatsViewModelTest {
             StatsMetric.CALORIES to 2100.0,
             StatsMetric.PROTEIN to 150.0,
             StatsMetric.WATER to 2500.0
+        ),
+        streaks = com.ofekpintok.bitecoach.feature.stats.domain.StreaksInfo(
+            bronze = com.ofekpintok.bitecoach.feature.stats.domain.StreakSummary(14, 14, true),
+            silver = com.ofekpintok.bitecoach.feature.stats.domain.StreakSummary(5, 7, false),
+            gold = com.ofekpintok.bitecoach.feature.stats.domain.StreakSummary(9, 12, false),
+        ),
+        activityStrip = listOf(
+            com.ofekpintok.bitecoach.feature.stats.domain.DayActivity("2026-11-08", com.ofekpintok.bitecoach.feature.stats.domain.StreakTier.GOLD, isToday = true)
         )
     )
 
@@ -85,10 +115,9 @@ class StatsViewModelTest {
     )
 
     @Test
-    fun initialState_loadsDataAndEmitsContent() = runTest {
+    fun initialState_loadsDataAndEmitsContent() = runTest(testDispatcher) {
         val repo = FakeStatsRepository()
         repo.trends7DFlow.value = fixture7D
-        val dispatchers = TestDispatcherProvider(kotlinx.coroutines.test.StandardTestDispatcher(testScheduler))
         val vm = StatsViewModel(
             observeStatsTrendsUseCase = ObserveStatsTrendsUseCase(repo),
             refreshStatsUseCase = RefreshStatsUseCase(repo),
@@ -96,22 +125,31 @@ class StatsViewModelTest {
         )
 
         vm.uiState.test {
-            val state = awaitItem()
+            val initial = awaitItem()
+            val state = if (initial.isLoading) awaitItem() else initial
             assertFalse(state.isLoading)
             assertEquals(StatsRange.SEVEN_DAYS, state.selectedRange)
             assertEquals(StatsMetric.CALORIES, state.selectedMetric)
             assertNotNull(state.chart)
-            assertEquals(7, state.chart?.points?.size)
-            assertEquals(2100.0, state.chart?.goalValue)
-            assertEquals("kcal", state.chart?.unit)
+            assertEquals(7, state.chart.points.size)
+            assertEquals(2100.0, state.chart.goalValue)
+            assertEquals("kcal", state.chart.unit)
+
+            // Streaks assertions
+            assertNotNull(state.streaks)
+            assertEquals(14, state.streaks.bronze.currentStreakDays)
+            assertEquals(5, state.streaks.silver.currentStreakDays)
+            assertEquals(9, state.streaks.gold.currentStreakDays)
+            assertEquals(1, state.activityStrip.size)
+            assertEquals(com.ofekpintok.bitecoach.feature.stats.domain.StreakTier.GOLD, state.activityStrip[0].highestTier)
+            assertTrue(state.activityStrip[0].isToday)
         }
     }
 
     @Test
-    fun selectMetric_recalculatesChartWithoutRefetch() = runTest {
+    fun selectMetric_recalculatesChartWithoutRefetch() = runTest(testDispatcher) {
         val repo = FakeStatsRepository()
         repo.trends7DFlow.value = fixture7D
-        val dispatchers = TestDispatcherProvider(kotlinx.coroutines.test.StandardTestDispatcher(testScheduler))
         val vm = StatsViewModel(
             observeStatsTrendsUseCase = ObserveStatsTrendsUseCase(repo),
             refreshStatsUseCase = RefreshStatsUseCase(repo),
@@ -119,7 +157,8 @@ class StatsViewModelTest {
         )
 
         vm.uiState.test {
-            awaitItem() // initial calories
+            val initial = awaitItem()
+            if (initial.isLoading) awaitItem()
 
             vm.onAction(StatsAction.SelectMetric(StatsMetric.PROTEIN))
             val updated = awaitItem()
@@ -131,11 +170,10 @@ class StatsViewModelTest {
     }
 
     @Test
-    fun selectRange_switchesRangeAndTriggersRefresh() = runTest {
+    fun selectRange_switchesRangeAndTriggersRefresh() = runTest(testDispatcher) {
         val repo = FakeStatsRepository()
         repo.trends7DFlow.value = fixture7D
         repo.trends30DFlow.value = fixture30D
-        val dispatchers = TestDispatcherProvider(kotlinx.coroutines.test.StandardTestDispatcher(testScheduler))
         val vm = StatsViewModel(
             observeStatsTrendsUseCase = ObserveStatsTrendsUseCase(repo),
             refreshStatsUseCase = RefreshStatsUseCase(repo),
@@ -143,10 +181,14 @@ class StatsViewModelTest {
         )
 
         vm.uiState.test {
-            awaitItem() // 7D
+            val initial = awaitItem()
+            if (initial.isLoading) awaitItem()
 
             vm.onAction(StatsAction.SelectRange(StatsRange.THIRTY_DAYS))
-            val state30D = awaitItem()
+            advanceUntilIdle()
+
+            val intermediate = awaitItem()
+            val state30D = if (intermediate.chart == null) awaitItem() else intermediate
             assertEquals(StatsRange.THIRTY_DAYS, state30D.selectedRange)
             assertEquals(StatsRange.THIRTY_DAYS, repo.refreshedRange)
             assertEquals(2, state30D.chart?.points?.size)
@@ -154,11 +196,40 @@ class StatsViewModelTest {
     }
 
     @Test
-    fun refreshFailure_keepsExistingDataAndEmitsSnackbar() = runTest {
+    fun refreshFailure_keepsExistingData() = runTest(testDispatcher) {
         val repo = FakeStatsRepository()
         repo.trends7DFlow.value = fixture7D
         repo.refreshResult = Result.failure(RuntimeException("Network error"))
-        val dispatchers = TestDispatcherProvider(kotlinx.coroutines.test.StandardTestDispatcher(testScheduler))
+        val vm = StatsViewModel(
+            observeStatsTrendsUseCase = ObserveStatsTrendsUseCase(repo),
+            refreshStatsUseCase = RefreshStatsUseCase(repo),
+            dispatcherProvider = dispatchers
+        )
+
+        vm.uiState.test {
+            val initial = awaitItem()
+            val loaded = if (initial.isLoading) awaitItem() else initial
+            assertNotNull(loaded.chart)
+
+            vm.onAction(StatsAction.Refresh)
+
+            val refreshingState = awaitItem()
+            assertTrue(refreshingState.isRefreshing)
+
+            advanceUntilIdle()
+
+            val failedState = awaitItem()
+            assertFalse(failedState.isRefreshing)
+            assertNotNull(failedState.chart) // Cached data preserved!
+            assertEquals("Network error", failedState.errorMessage)
+        }
+    }
+
+    @Test
+    fun refreshFailure_emitsSnackbarEffect() = runTest(testDispatcher) {
+        val repo = FakeStatsRepository()
+        repo.trends7DFlow.value = fixture7D
+        repo.refreshResult = Result.failure(RuntimeException("Network error"))
         val vm = StatsViewModel(
             observeStatsTrendsUseCase = ObserveStatsTrendsUseCase(repo),
             refreshStatsUseCase = RefreshStatsUseCase(repo),
@@ -166,25 +237,30 @@ class StatsViewModelTest {
         )
 
         vm.effects.test {
-            vm.uiState.test {
-                val initial = awaitItem()
-                assertNotNull(initial.chart)
-
-                vm.onAction(StatsAction.Refresh)
-
-                // When refreshing starts
-                val refreshingState = awaitItem()
-                assertTrue(refreshingState.isRefreshing)
-
-                // When refresh fails
-                val failedState = awaitItem()
-                assertFalse(failedState.isRefreshing)
-                assertNotNull(failedState.chart) // Cached data preserved!
-                assertNotNull(failedState.errorMessage)
-            }
-
+            vm.onAction(StatsAction.Refresh)
+            advanceUntilIdle()
             val effect = awaitItem()
             assertTrue(effect is StatsEffect.ShowSnackbar)
+            assertEquals("Network error", effect.message)
         }
+    }
+
+    @Test
+    fun rapidRefresh_cancelsPreviousJobAndCompletesLatest() = runTest(testDispatcher) {
+        val repo = FakeStatsRepository()
+        repo.trends7DFlow.value = fixture7D
+        val vm = StatsViewModel(
+            observeStatsTrendsUseCase = ObserveStatsTrendsUseCase(repo),
+            refreshStatsUseCase = RefreshStatsUseCase(repo),
+            dispatcherProvider = dispatchers
+        )
+
+        // Rapidly dispatch multiple refreshes
+        vm.onAction(StatsAction.Refresh)
+        vm.onAction(StatsAction.Refresh)
+        advanceUntilIdle()
+
+        // Should complete without error
+        assertFalse(vm.uiState.value.isRefreshing)
     }
 }

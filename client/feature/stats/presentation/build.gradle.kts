@@ -21,10 +21,10 @@ kotlin {
     sourceSets {
         commonMain.dependencies {
             api(project(":feature:stats:domain"))
+            api(libs.kotlinx.datetime)
             implementation(project(":core:common"))
             implementation(project(":core:ui"))
             implementation(libs.androidx.lifecycle.viewmodelCompose)
-            implementation(libs.kotlinx.datetime)
             implementation(libs.koin.core)
             implementation(libs.koin.compose.viewmodel)
         }

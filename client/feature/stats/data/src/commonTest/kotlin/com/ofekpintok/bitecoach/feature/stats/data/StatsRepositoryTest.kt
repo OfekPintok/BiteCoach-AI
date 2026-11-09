@@ -42,7 +42,15 @@ class StatsRepositoryTest {
                 "carbs": 225.0,
                 "fat": 70.0,
                 "waterMl": 2500.0
-            }
+            },
+            "streaks": {
+                "bronze": { "currentStreakDays": 5, "bestStreakDays": 10, "isTodayCompleted": true },
+                "silver": { "currentStreakDays": 3, "bestStreakDays": 7, "isTodayCompleted": false },
+                "gold": { "currentStreakDays": 2, "bestStreakDays": 5, "isTodayCompleted": false }
+            },
+            "activityStrip": [
+                { "date": "2026-11-08", "highestTier": "GOLD", "isToday": true }
+            ]
         }
     """.trimIndent()
 
@@ -97,6 +105,12 @@ class StatsRepositoryTest {
             assertNotNull(calPoints)
             assertEquals(1, calPoints.size)
             assertEquals(2150.0, calPoints[0].value)
+
+            // Streaks & ActivityStrip assertions
+            assertNotNull(trends.streaks)
+            assertEquals(5, trends.streaks?.bronze?.currentStreakDays)
+            assertEquals(1, trends.activityStrip.size)
+            assertEquals(com.ofekpintok.bitecoach.feature.stats.domain.StreakTier.GOLD, trends.activityStrip[0].highestTier)
         }
     }
 
@@ -124,5 +138,54 @@ class StatsRepositoryTest {
             // Cache is not erased
             expectNoEvents()
         }
+    }
+
+    @Test
+    fun clearStatsCache_clearsCachedData() = runTest {
+        val client = createHttpClient()
+        val store = InMemoryPreferencesStore()
+        val repo = StatsRepositoryImpl(client, store)
+
+        // Populate cache
+        val refreshResult = repo.refresh(StatsRange.SEVEN_DAYS)
+        assertTrue(refreshResult.isSuccess)
+
+        repo.observeTrends(StatsRange.SEVEN_DAYS).test {
+            assertNotNull(awaitItem())
+
+            // Clear cache
+            repo.clearStatsCache()
+
+            assertNull(awaitItem())
+        }
+    }
+
+    @Test
+    fun refresh_sendsTimezoneParameter() = runTest {
+        var capturedTz: String? = null
+        val client = HttpClient(MockEngine) {
+            install(ContentNegotiation) {
+                json(Json { ignoreUnknownKeys = true })
+            }
+            engine {
+                addHandler { request ->
+                    capturedTz = request.url.parameters["tz"]
+                    respond(
+                        content = sampleJson,
+                        status = HttpStatusCode.OK,
+                        headers = headersOf(HttpHeaders.ContentType, ContentType.Application.Json.toString())
+                    )
+                }
+            }
+        }
+        val store = InMemoryPreferencesStore()
+        val tzProvider = com.ofekpintok.bitecoach.core.common.TimeZoneProvider {
+            kotlinx.datetime.TimeZone.of("Asia/Jerusalem")
+        }
+        val repo = StatsRepositoryImpl(client, store, tzProvider)
+
+        val result = repo.refresh(StatsRange.SEVEN_DAYS)
+        assertTrue(result.isSuccess)
+        assertEquals("Asia/Jerusalem", capturedTz)
     }
 }

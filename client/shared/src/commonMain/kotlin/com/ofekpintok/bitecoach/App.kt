@@ -61,6 +61,8 @@ import com.ofekpintok.bitecoach.feature.feed.ui.FeedRoute
 import com.ofekpintok.bitecoach.feature.history.api.HistoryDrawerSlot
 import com.ofekpintok.bitecoach.feature.onboarding.ui.OnboardingRoute
 import com.ofekpintok.bitecoach.feature.profile.ui.ProfileRoute
+import com.ofekpintok.bitecoach.feature.stats.api.StatsTabSlot
+import com.ofekpintok.bitecoach.feature.stats.ui.StatsRoute
 import com.ofekpintok.bitecoach.feature.suggestions.api.QuickSuggestionsSlot
 import com.ofekpintok.bitecoach.navigation.AppStartResolver
 import com.ofekpintok.bitecoach.navigation.ShellDrawerNavigationHandler
@@ -79,6 +81,7 @@ public fun App(
     val startResolver = remember(koinScope) { koinScope.getOrNull<AppStartResolver>() }
     val suggestionsSlot = remember(koinScope) { koinScope.getOrNull<QuickSuggestionsSlot>() }
     val historyDrawerSlot = remember(koinScope) { koinScope.getOrNull<HistoryDrawerSlot>() }
+    val statsTabSlot = remember(koinScope) { koinScope.getOrNull<StatsTabSlot>() }
     val mealLogger = remember(koinScope) { koinScope.getOrNull<MealLogger>() }
     val coroutineScope = rememberCoroutineScope()
     val drawerNavigationHandler = remember(navigator, mealLogger, coroutineScope) {
@@ -271,21 +274,7 @@ public fun App(
                                 ProfileRoute(mode = key.mode)
                             }
                             is StatsKey -> {
-                                Box(
-                                    modifier = Modifier
-                                        .fillMaxSize()
-                                        .padding(16.dp),
-                                    contentAlignment = Alignment.Center
-                                ) {
-                                    BcCard(modifier = Modifier.fillMaxWidth()) {
-                                        Text(
-                                            text = stringResource(Res.string.stats_title),
-                                            color = BiteCoachColors.TextPrimary,
-                                            fontSize = 18.sp,
-                                            fontWeight = FontWeight.Bold
-                                        )
-                                    }
-                                }
+                                statsTabSlot?.Content(Modifier.fillMaxSize()) ?: StatsRoute()
                             }
                             is SettingsKey -> {
                                 Box(

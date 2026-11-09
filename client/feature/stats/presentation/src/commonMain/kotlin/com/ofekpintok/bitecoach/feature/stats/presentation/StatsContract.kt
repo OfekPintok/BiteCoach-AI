@@ -2,6 +2,8 @@ package com.ofekpintok.bitecoach.feature.stats.presentation
 
 import com.ofekpintok.bitecoach.feature.stats.domain.StatsMetric
 import com.ofekpintok.bitecoach.feature.stats.domain.StatsRange
+import com.ofekpintok.bitecoach.feature.stats.domain.StreakTier
+import kotlinx.datetime.DayOfWeek
 
 public data class StatsUiState(
     val isLoading: Boolean = true,
@@ -9,6 +11,8 @@ public data class StatsUiState(
     val selectedRange: StatsRange = StatsRange.SEVEN_DAYS,
     val selectedMetric: StatsMetric = StatsMetric.CALORIES,
     val chart: ChartUiModel? = null,
+    val streaks: StreaksUiModel? = null,
+    val activityStrip: List<DayActivityUi> = emptyList(),
     val errorMessage: String? = null,
 )
 
@@ -22,6 +26,28 @@ public data class ChartPointUi(
     val label: String,
     val value: Double,
     val dateIso: String,
+    val dayOfWeek: DayOfWeek? = null,
+)
+
+public data class StreaksUiModel(
+    val bronze: StreakCardUi,
+    val silver: StreakCardUi,
+    val gold: StreakCardUi,
+)
+
+public data class StreakCardUi(
+    val tier: StreakTier,
+    val currentStreakDays: Int,
+    val bestStreakDays: Int,
+    val isTodayCompleted: Boolean,
+)
+
+public data class DayActivityUi(
+    val dateIso: String,
+    val dayOfWeek: DayOfWeek?,
+    val dayOfMonth: Int,
+    val highestTier: StreakTier,
+    val isToday: Boolean,
 )
 
 public sealed interface StatsAction {

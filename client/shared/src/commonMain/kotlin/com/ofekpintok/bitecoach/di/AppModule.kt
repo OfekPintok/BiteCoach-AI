@@ -22,6 +22,10 @@ import com.ofekpintok.bitecoach.feature.onboarding.presentation.di.onboardingPre
 import com.ofekpintok.bitecoach.feature.profile.api.DailyGoalsProvider
 import com.ofekpintok.bitecoach.feature.profile.data.di.profileDataModule
 import com.ofekpintok.bitecoach.feature.profile.presentation.di.profilePresentationModule
+import com.ofekpintok.bitecoach.feature.stats.api.StatsCacheCleaner
+import com.ofekpintok.bitecoach.feature.stats.data.di.statsDataModule
+import com.ofekpintok.bitecoach.feature.stats.presentation.di.statsPresentationModule
+import com.ofekpintok.bitecoach.feature.stats.ui.di.statsUiModule
 import com.ofekpintok.bitecoach.feature.suggestions.data.di.suggestionsDataModule
 import com.ofekpintok.bitecoach.feature.suggestions.presentation.di.suggestionsPresentationModule
 import com.ofekpintok.bitecoach.feature.suggestions.ui.di.suggestionsUiModule
@@ -34,9 +38,11 @@ private val appStartModule: Module = module {
     single<UserSessionDataCleaner> {
         val dailyGoalsProvider = get<DailyGoalsProvider>()
         val feedCacheCleaner = get<FeedCacheCleaner>()
+        val statsCacheCleaner = get<StatsCacheCleaner>()
         UserSessionDataCleaner {
             dailyGoalsProvider.clearProfileCache()
             feedCacheCleaner.clearFeedCache()
+            statsCacheCleaner.clearStatsCache()
         }
     }
     single<UnauthorizedHandler> {
@@ -72,6 +78,9 @@ public fun sharedCoreModules(
     historyDataModule,
     historyPresentationModule,
     historyUiModule,
+    statsDataModule,
+    statsPresentationModule,
+    statsUiModule,
     appStartModule,
 ) + extraModules
 

@@ -18,8 +18,47 @@ public data class StatsPoint(
     val value: Double,
 )
 
+public enum class StreakTier {
+    NONE,
+    BRONZE,
+    SILVER,
+    GOLD
+}
+
+public data class StreakSummary(
+    val currentStreakDays: Int,
+    val bestStreakDays: Int,
+    val isTodayCompleted: Boolean,
+)
+
+public data class StreaksInfo(
+    val bronze: StreakSummary,
+    val silver: StreakSummary,
+    val gold: StreakSummary,
+)
+
+public data class DayActivity(
+    val dateIso: String,
+    val highestTier: StreakTier,
+    val isToday: Boolean,
+)
+
+public data class StatsStreaksData(
+    val streaks: StreaksInfo,
+    val activityStrip: List<DayActivity>,
+)
+
+public data class DailyMetricRecord(
+    val dateIso: String,
+    val calories: Double,
+    val waterMl: Double,
+    val hasEntry: Boolean,
+)
+
 public data class StatsTrends(
     val range: StatsRange,
     val metricPoints: Map<StatsMetric, List<StatsPoint>>,
     val goals: Map<StatsMetric, Double>,
+    val streaks: StreaksInfo? = null,
+    val activityStrip: List<DayActivity> = emptyList(),
 )

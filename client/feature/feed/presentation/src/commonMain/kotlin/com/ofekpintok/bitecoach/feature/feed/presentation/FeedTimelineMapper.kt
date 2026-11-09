@@ -74,6 +74,12 @@ public object FeedTimelineMapper {
             // If this slot is actively parsing a newly submitted item, immediately hide the previous unified card
             // and attach the in-flight shimmer directly below the current slot messages.
             if (isTargetSlotParsing) {
+                timeline += FeedItemUi.UserMessage(
+                    key = "user_in_flight",
+                    mealClientId = mealsInSlot.last().clientId,
+                    text = inFlightParse.rawInput,
+                    timeFormatted = formatLocalTime(mealsInSlot.last().timestampEpochMillis, timeZone)
+                )
                 timeline += FeedItemUi.Parsing(
                     rawInput = inFlightParse.rawInput,
                     statusMessage = inFlightParse.statusMessage
@@ -131,6 +137,12 @@ public object FeedTimelineMapper {
             when (inFlightParse) {
                 InFlightParseState.Idle -> Unit
                 is InFlightParseState.Parsing -> {
+                    timeline += FeedItemUi.UserMessage(
+                        key = "user_in_flight",
+                        mealClientId = "",
+                        text = inFlightParse.rawInput,
+                        timeFormatted = ""
+                    )
                     timeline += FeedItemUi.Parsing(
                         rawInput = inFlightParse.rawInput,
                         statusMessage = inFlightParse.statusMessage

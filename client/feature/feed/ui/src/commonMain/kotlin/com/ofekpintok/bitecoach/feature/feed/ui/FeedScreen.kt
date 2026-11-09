@@ -90,6 +90,7 @@ import com.ofekpintok.bitecoach.core.designsystem.KcalBadge
 import com.ofekpintok.bitecoach.core.designsystem.LinearMeter
 import com.ofekpintok.bitecoach.core.designsystem.SegmentedHydrationBar
 import com.ofekpintok.bitecoach.core.designsystem.ShimmerBox
+import com.ofekpintok.bitecoach.core.designsystem.bounceClick
 import com.ofekpintok.bitecoach.core.designsystem.resources.Res
 import com.ofekpintok.bitecoach.core.designsystem.resources.action_retry
 import com.ofekpintok.bitecoach.core.designsystem.resources.cd_close_modal
@@ -161,6 +162,7 @@ import com.ofekpintok.bitecoach.core.ui.NutritionFormatter
 import com.ofekpintok.bitecoach.feature.feed.domain.AddMealNoteUseCase
 import com.ofekpintok.bitecoach.feature.feed.domain.MealItem
 import com.ofekpintok.bitecoach.feature.feed.domain.SyncStatus
+import com.ofekpintok.bitecoach.feature.feed.domain.isWaterItem
 import com.ofekpintok.bitecoach.feature.feed.presentation.AddNoteSheetUiState
 import com.ofekpintok.bitecoach.feature.feed.presentation.EditPortionItemUi
 import com.ofekpintok.bitecoach.feature.feed.presentation.EditPortionsSheetUiState
@@ -562,7 +564,7 @@ public fun NutritionHud(
                     border = BorderStroke(1.dp, Color(0xFFBAE6FD)),
                     modifier = Modifier
                         .clip(RoundedCornerShape(999.dp))
-                        .clickable(onClick = onAddGlassClick)
+                        .bounceClick(onClick = onAddGlassClick)
                 ) {
                     Text(
                         text = stringResource(Res.string.feed_hud_add_glass_button),
@@ -1051,15 +1053,18 @@ public fun UnifiedMealCard(
             verticalArrangement = Arrangement.spacedBy(10.dp)
         ) {
             item.items.forEach { food ->
+                val isWater = food.isWaterItem()
                 Row(
                     modifier = Modifier.fillMaxWidth(),
                     verticalAlignment = Alignment.CenterVertically
                 ) {
+                    val iconBg = if (isWater) Color(0xFFF0F9FF) else Color(0xFFFEF9C3)
+                    val iconBorder = if (isWater) Color(0xFFBAE6FD) else Color(0xFFFEF08A)
                     Surface(
                         modifier = Modifier.size(38.dp),
                         shape = RoundedCornerShape(10.dp),
-                        color = Color(0xFFFEF9C3),
-                        border = BorderStroke(1.dp, Color(0xFFFEF08A))
+                        color = iconBg,
+                        border = BorderStroke(1.dp, iconBorder)
                     ) {
                         Box(contentAlignment = Alignment.Center) {
                             Text(text = food.emoji, fontSize = 20.sp)
@@ -1067,27 +1072,58 @@ public fun UnifiedMealCard(
                     }
                     Spacer(modifier = Modifier.width(10.dp))
                     Column(modifier = Modifier.weight(1f)) {
-                        Text(
-                            text = if (food.portionDescription.isNotBlank()) {
-                                "${food.name} • ${food.portionDescription}"
+                        if (isWater) {
+                            val portionClean = if (food.portionDescription.contains("(")) {
+                                food.portionDescription.substringBefore("(").trim()
+                            } else {
+                                food.portionDescription.trim()
+                            }
+                            val titleText = if (portionClean.isNotBlank()) {
+                                "${food.name} • $portionClean"
                             } else {
                                 food.name
-                            },
-                            color = BiteCoachColors.TextPrimary,
-                            fontSize = 13.sp,
-                            fontWeight = FontWeight.SemiBold,
-                            maxLines = 1,
-                            overflow = TextOverflow.Ellipsis
-                        )
-                        Spacer(modifier = Modifier.height(2.dp))
-                        Text(
-                            text = "P: ${NutritionFormatter.formatGrams(food.macros.proteinGrams)} • C: ${NutritionFormatter.formatGrams(food.macros.carbsGrams)} • F: ${NutritionFormatter.formatGrams(food.macros.fatGrams)}",
-                            color = BiteCoachColors.TextSecondary,
-                            fontSize = 11.sp,
-                            fontWeight = FontWeight.Medium,
-                            maxLines = 1,
-                            overflow = TextOverflow.Ellipsis
-                        )
+                            }
+                            val subtitleText = "${food.macros.waterMl} ml"
+                            Text(
+                                text = titleText,
+                                color = BiteCoachColors.TextPrimary,
+                                fontSize = 13.sp,
+                                fontWeight = FontWeight.SemiBold,
+                                maxLines = 1,
+                                overflow = TextOverflow.Ellipsis
+                            )
+                            Spacer(modifier = Modifier.height(2.dp))
+                            Text(
+                                text = subtitleText,
+                                color = BiteCoachColors.TextSecondary,
+                                fontSize = 11.sp,
+                                fontWeight = FontWeight.Medium,
+                                maxLines = 1,
+                                overflow = TextOverflow.Ellipsis
+                            )
+                        } else {
+                            Text(
+                                text = if (food.portionDescription.isNotBlank()) {
+                                    "${food.name} • ${food.portionDescription}"
+                                } else {
+                                    food.name
+                                },
+                                color = BiteCoachColors.TextPrimary,
+                                fontSize = 13.sp,
+                                fontWeight = FontWeight.SemiBold,
+                                maxLines = 1,
+                                overflow = TextOverflow.Ellipsis
+                            )
+                            Spacer(modifier = Modifier.height(2.dp))
+                            Text(
+                                text = "P: ${NutritionFormatter.formatGrams(food.macros.proteinGrams)} • C: ${NutritionFormatter.formatGrams(food.macros.carbsGrams)} • F: ${NutritionFormatter.formatGrams(food.macros.fatGrams)}",
+                                color = BiteCoachColors.TextSecondary,
+                                fontSize = 11.sp,
+                                fontWeight = FontWeight.Medium,
+                                maxLines = 1,
+                                overflow = TextOverflow.Ellipsis
+                            )
+                        }
                     }
                     Spacer(modifier = Modifier.width(8.dp))
                     KcalBadge(
@@ -1685,7 +1721,7 @@ private fun SecondaryActionChipButton(
     Surface(
         modifier = modifier
             .clip(RoundedCornerShape(10.dp))
-            .clickable(onClick = onClick),
+            .bounceClick(onClick = onClick),
         shape = RoundedCornerShape(10.dp),
         color = BiteCoachColors.SurfaceWhite,
         border = BorderStroke(1.dp, BiteCoachColors.BorderSlate)
@@ -1888,7 +1924,6 @@ private fun ParsingInFlightCard(
         modifier = modifier.fillMaxWidth(),
         verticalArrangement = Arrangement.spacedBy(10.dp)
     ) {
-        UserMessageRow(text = item.rawInput, timeFormatted = "")
         Row(
             modifier = Modifier.fillMaxWidth(),
             verticalAlignment = Alignment.CenterVertically
@@ -2282,7 +2317,7 @@ public fun ChatInputBar(
                         .size(40.dp)
                         .clip(CircleShape)
                         .background(buttonBg)
-                        .clickable(enabled = canSend, onClick = onSendClick),
+                        .bounceClick(enabled = canSend, onClick = onSendClick),
                     contentAlignment = Alignment.Center
                 ) {
                     if (isSending) {

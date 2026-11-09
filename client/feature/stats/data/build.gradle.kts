@@ -22,6 +22,7 @@ kotlin {
     sourceSets {
         commonMain.dependencies {
             api(project(":feature:stats:domain"))
+            api(project(":feature:stats:api"))
             implementation(project(":core:common"))
             implementation(project(":core:network"))
             implementation(project(":core:datastore"))

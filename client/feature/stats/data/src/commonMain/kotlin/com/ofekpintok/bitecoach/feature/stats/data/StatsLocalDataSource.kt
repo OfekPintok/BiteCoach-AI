@@ -21,4 +21,9 @@ internal class StatsLocalDataSource(
         val raw = json.encodeToString(StatsDto.serializer(), statsDto)
         preferencesStore.putString("stats_cache_$rangeKey", raw)
     }
+
+    suspend fun clearStatsCache() {
+        preferencesStore.remove("stats_cache_7D")
+        preferencesStore.remove("stats_cache_30D")
+    }
 }

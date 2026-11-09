@@ -30,6 +30,10 @@ public object BiteCoachColors {
 
     public val ErrorRed: Color = Color(0xFFEF4444)
     public val WarningAmber: Color = Color(0xFFF59E0B)
+
+    public val StreakGold: Color = Color(0xFFF59E0B)
+    public val StreakSilver: Color = Color(0xFF94A3B8)
+    public val StreakBronze: Color = Color(0xFFB45309)
 }
 
 private val BiteCoachLightScheme = lightColorScheme(

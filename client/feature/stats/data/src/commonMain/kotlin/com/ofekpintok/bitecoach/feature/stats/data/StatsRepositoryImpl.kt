@@ -1,6 +1,8 @@
 package com.ofekpintok.bitecoach.feature.stats.data
 
+import com.ofekpintok.bitecoach.core.common.TimeZoneProvider
 import com.ofekpintok.bitecoach.core.datastore.PreferencesStore
+import com.ofekpintok.bitecoach.feature.stats.api.StatsCacheCleaner
 import com.ofekpintok.bitecoach.feature.stats.domain.StatsRange
 import com.ofekpintok.bitecoach.feature.stats.domain.StatsRepository
 import com.ofekpintok.bitecoach.feature.stats.domain.StatsTrends
@@ -11,13 +13,14 @@ import kotlinx.coroutines.flow.map
 public class StatsRepositoryImpl internal constructor(
     private val remoteDataSource: StatsRemoteDataSource,
     private val localDataSource: StatsLocalDataSource,
-) : StatsRepository {
+) : StatsRepository, StatsCacheCleaner {
 
     public constructor(
         httpClient: HttpClient,
         preferencesStore: PreferencesStore,
+        timeZoneProvider: TimeZoneProvider = TimeZoneProvider { kotlinx.datetime.TimeZone.currentSystemDefault() },
     ) : this(
-        remoteDataSource = StatsRemoteDataSource(httpClient),
+        remoteDataSource = StatsRemoteDataSource(httpClient, timeZoneProvider),
         localDataSource = StatsLocalDataSource(preferencesStore),
     )
 
@@ -33,6 +36,10 @@ public class StatsRepositoryImpl internal constructor(
         return remoteDataSource.fetchStats(key).mapCatching { dto ->
             localDataSource.saveStats(key, dto)
         }
+    }
+
+    override suspend fun clearStatsCache() {
+        localDataSource.clearStatsCache()
     }
 
     internal companion object {

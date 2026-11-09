@@ -22,8 +22,11 @@ import kotlinx.serialization.json.jsonObject
 import kotlinx.serialization.json.jsonPrimitive
 import kotlinx.datetime.TimeZone
 import kotlinx.datetime.toLocalDateTime
+import kotlinx.datetime.DateTimeUnit
+import kotlinx.datetime.minus
 import kotlinx.serialization.json.JsonArray
 import kotlinx.serialization.json.JsonNull
+import kotlinx.serialization.json.doubleOrNull
 import kotlinx.serialization.json.intOrNull
 import kotlinx.serialization.json.longOrNull
 import kotlin.random.Random
@@ -80,6 +83,7 @@ public class MockBackendRouter(
         registerDefaultProfileRoutes()
         registerDefaultMealRoutes()
         registerDefaultHydrationRoutes()
+        registerDefaultStatsRoutes()
     }
 
     private fun resolveUserId(request: HttpRequestData): String {
@@ -130,6 +134,185 @@ public class MockBackendRouter(
                     put("date", JsonPrimitive(date))
                     put("waterMl", JsonPrimitive(updated))
                 }.toString(),
+                status = HttpStatusCode.OK
+            )
+        }
+    }
+
+    private fun registerDefaultStatsRoutes() {
+        register(HttpMethod.Get, "/stats") { request ->
+            val bucket = bucketFor(request)
+            val rangeParam = request.url.parameters["range"]?.trim()?.uppercase() ?: "7D"
+            val daysCount = if (rangeParam == "30D") 30 else 7
+            val tzParam = request.url.parameters["tz"]?.trim()?.takeIf { it.isNotEmpty() }
+            val tz = tzParam?.let { runCatching { TimeZone.of(it) }.getOrNull() }
+                ?: TimeZone.currentSystemDefault()
+
+            val now = kotlin.time.Clock.System.now()
+            val todayDate = now.toLocalDateTime(tz).date
+
+            val userId = resolveUserId(request)
+            val account = accountsById[userId]
+            val userObj = account?.userJson?.let { runCatching { Json.parseToJsonElement(it).jsonObject }.getOrNull() }
+            val goalsObj = userObj?.get("dailyGoals")?.jsonObject
+            val goalCal = goalsObj?.get("calories")?.jsonPrimitive?.doubleOrNull ?: 1850.0
+            val goalPro = goalsObj?.get("proteinGrams")?.jsonPrimitive?.doubleOrNull ?: 139.0
+            val goalCarbs = goalsObj?.get("carbsGrams")?.jsonPrimitive?.doubleOrNull ?: 208.0
+            val goalFat = goalsObj?.get("fatGrams")?.jsonPrimitive?.doubleOrNull ?: 51.0
+            val goalWater = goalsObj?.get("waterMl")?.jsonPrimitive?.doubleOrNull ?: 2500.0
+
+            val mealsByDate = bucket.mealsByServerId.values.groupBy { mealObj ->
+                val ts = mealObj["timestampEpochMillis"]?.jsonPrimitive?.longOrNull ?: 0L
+                Instant.fromEpochMilliseconds(ts).toLocalDateTime(tz).date.toString()
+            }
+
+            val seriesArray = mutableListOf<JsonObject>()
+            for (offset in (daysCount - 1) downTo 0) {
+                val dateIso = todayDate.minus(offset, DateTimeUnit.DAY).toString()
+                val mealsForDate = mealsByDate[dateIso].orEmpty()
+
+                var totalCal = 0.0
+                var totalPro = 0.0
+                var totalCarb = 0.0
+                var totalFat = 0.0
+                var totalWater = (bucket.waterByDate[dateIso] ?: 0).toDouble()
+
+                for (meal in mealsForDate) {
+                    val totals = meal["totals"]?.jsonObject
+                    totalCal += totals?.get("calories")?.jsonPrimitive?.doubleOrNull ?: 0.0
+                    totalPro += totals?.get("protein")?.jsonPrimitive?.doubleOrNull ?: 0.0
+                    totalCarb += totals?.get("carbs")?.jsonPrimitive?.doubleOrNull ?: 0.0
+                    totalFat += totals?.get("fat")?.jsonPrimitive?.doubleOrNull ?: 0.0
+                    totalWater += totals?.get("waterMl")?.jsonPrimitive?.doubleOrNull ?: 0.0
+                }
+
+                seriesArray.add(
+                    buildJsonObject {
+                        put("date", JsonPrimitive(dateIso))
+                        put("calories", JsonPrimitive(totalCal))
+                        put("protein", JsonPrimitive(totalPro))
+                        put("carbs", JsonPrimitive(totalCarb))
+                        put("fat", JsonPrimitive(totalFat))
+                        put("waterMl", JsonPrimitive(totalWater))
+                    }
+                )
+            }
+
+            // 7-Day Activity Strip
+            val activityStripArray = mutableListOf<JsonObject>()
+            for (offset in 6 downTo 0) {
+                val dateIso = todayDate.minus(offset, DateTimeUnit.DAY).toString()
+                val mealsForDate = mealsByDate[dateIso].orEmpty()
+                var cal = 0.0
+                var water = (bucket.waterByDate[dateIso] ?: 0).toDouble()
+                for (meal in mealsForDate) {
+                    val totals = meal["totals"]?.jsonObject
+                    cal += totals?.get("calories")?.jsonPrimitive?.doubleOrNull ?: 0.0
+                    water += totals?.get("waterMl")?.jsonPrimitive?.doubleOrNull ?: 0.0
+                }
+                val hasEntry = mealsForDate.isNotEmpty() || water > 0.0 || cal > 0.0
+                val isBronze = hasEntry
+                val isSilver = goalWater > 0.0 && water >= goalWater
+                val isGold = goalCal > 0.0 && cal >= (goalCal * 0.85) && cal <= (goalCal * 1.15)
+                val highestTier = when {
+                    isGold -> "GOLD"
+                    isSilver -> "SILVER"
+                    isBronze -> "BRONZE"
+                    else -> "NONE"
+                }
+                activityStripArray.add(
+                    buildJsonObject {
+                        put("date", JsonPrimitive(dateIso))
+                        put("highestTier", JsonPrimitive(highestTier))
+                        put("isToday", JsonPrimitive(offset == 0))
+                    }
+                )
+            }
+
+            // Streaks across 30 days
+            fun calculateTierStreak(predicate: (Double, Double, Boolean) -> Boolean): JsonObject {
+                var currentStreak = 0
+                val todayIso = todayDate.toString()
+                val yesterdayIso = todayDate.minus(1, DateTimeUnit.DAY).toString()
+
+                fun dayQualifies(dateIso: String): Boolean {
+                    val meals = mealsByDate[dateIso].orEmpty()
+                    var c = 0.0
+                    var w = (bucket.waterByDate[dateIso] ?: 0).toDouble()
+                    for (m in meals) {
+                        val t = m["totals"]?.jsonObject
+                        c += t?.get("calories")?.jsonPrimitive?.doubleOrNull ?: 0.0
+                        w += t?.get("waterMl")?.jsonPrimitive?.doubleOrNull ?: 0.0
+                    }
+                    val e = meals.isNotEmpty() || w > 0.0 || c > 0.0
+                    return predicate(c, w, e)
+                }
+
+                val isTodayCompleted = dayQualifies(todayIso)
+                val isYesterdayCompleted = dayQualifies(yesterdayIso)
+
+                if (isTodayCompleted) {
+                    var off = 0
+                    while (off < 30 && dayQualifies(todayDate.minus(off, DateTimeUnit.DAY).toString())) {
+                        currentStreak++
+                        off++
+                    }
+                } else if (isYesterdayCompleted) {
+                    var off = 1
+                    while (off < 30 && dayQualifies(todayDate.minus(off, DateTimeUnit.DAY).toString())) {
+                        currentStreak++
+                        off++
+                    }
+                }
+
+                var best = currentStreak
+                var run = 0
+                for (off in 29 downTo 0) {
+                    if (dayQualifies(todayDate.minus(off, DateTimeUnit.DAY).toString())) {
+                        run++
+                        if (run > best) best = run
+                    } else {
+                        run = 0
+                    }
+                }
+
+                return buildJsonObject {
+                    put("currentStreakDays", JsonPrimitive(currentStreak))
+                    put("bestStreakDays", JsonPrimitive(best))
+                    put("isTodayCompleted", JsonPrimitive(isTodayCompleted))
+                }
+            }
+
+            val bronzeStreak = calculateTierStreak { _, _, hasEntry -> hasEntry }
+            val silverStreak = calculateTierStreak { _, water, _ -> goalWater > 0.0 && water >= goalWater }
+            val goldStreak = calculateTierStreak { cal, _, _ -> goalCal > 0.0 && cal >= (goalCal * 0.85) && cal <= (goalCal * 1.15) }
+
+            val responseObj = buildJsonObject {
+                put("range", JsonPrimitive(rangeParam))
+                put("series", JsonArray(seriesArray))
+                put(
+                    "goals",
+                    buildJsonObject {
+                        put("calories", JsonPrimitive(goalCal))
+                        put("protein", JsonPrimitive(goalPro))
+                        put("carbs", JsonPrimitive(goalCarbs))
+                        put("fat", JsonPrimitive(goalFat))
+                        put("waterMl", JsonPrimitive(goalWater))
+                    }
+                )
+                put(
+                    "streaks",
+                    buildJsonObject {
+                        put("bronze", bronzeStreak)
+                        put("silver", silverStreak)
+                        put("gold", goldStreak)
+                    }
+                )
+                put("activityStrip", JsonArray(activityStripArray))
+            }
+
+            respondJson(
+                content = responseObj.toString(),
                 status = HttpStatusCode.OK
             )
         }

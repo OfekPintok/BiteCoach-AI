@@ -1,10 +1,18 @@
 package com.ofekpintok.bitecoach.core.designsystem
 
+import androidx.compose.animation.core.Animatable
+import androidx.compose.animation.core.FastOutSlowInEasing
+import androidx.compose.animation.core.Spring
+import androidx.compose.animation.core.spring
+import androidx.compose.animation.core.tween
+import kotlin.time.Duration.Companion.milliseconds
+import kotlinx.coroutines.delay
 import androidx.compose.foundation.BorderStroke
 import androidx.compose.foundation.Canvas
 import androidx.compose.foundation.background
 import androidx.compose.foundation.border
 import androidx.compose.foundation.clickable
+import androidx.compose.foundation.gestures.detectTapGestures
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
@@ -22,12 +30,18 @@ import androidx.compose.material3.Icon
 import androidx.compose.material3.Surface
 import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
+import androidx.compose.runtime.getValue
+import androidx.compose.runtime.remember
+import androidx.compose.runtime.rememberCoroutineScope
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
+import androidx.compose.ui.input.pointer.pointerInput
+import kotlinx.coroutines.launch
 import androidx.compose.ui.draw.clip
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.graphics.StrokeCap
 import androidx.compose.ui.graphics.drawscope.Stroke
+import androidx.compose.ui.graphics.graphicsLayer
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.tooling.preview.Preview
 import androidx.compose.ui.unit.Dp
@@ -37,6 +51,97 @@ import com.ofekpintok.bitecoach.core.designsystem.resources.Res
 import com.ofekpintok.bitecoach.core.designsystem.resources.cd_open_drawer_menu
 import com.ofekpintok.bitecoach.core.designsystem.resources.unit_kcal_format
 import org.jetbrains.compose.resources.stringResource
+
+@Composable
+public fun Modifier.pressScale(
+    pressedScale: Float = 0.93f
+): Modifier {
+    val coroutineScope = rememberCoroutineScope()
+    val scaleAnim = remember { Animatable(1f) }
+    return this
+        .graphicsLayer {
+            scaleX = scaleAnim.value
+            scaleY = scaleAnim.value
+        }
+        .pointerInput(Unit) {
+            detectTapGestures(
+                onPress = {
+                    val startTime = kotlin.time.Clock.System.now().toEpochMilliseconds()
+                    val animJob = coroutineScope.launch {
+                        scaleAnim.animateTo(
+                            targetValue = pressedScale,
+                            animationSpec = tween(durationMillis = 60, easing = FastOutSlowInEasing)
+                        )
+                    }
+                    tryAwaitRelease()
+                    val elapsedTime = kotlin.time.Clock.System.now().toEpochMilliseconds() - startTime
+                    val remainingHold = (100L - elapsedTime).coerceAtLeast(0L)
+                    if (remainingHold > 0L) {
+                        delay(remainingHold.milliseconds)
+                    }
+                    animJob.cancel()
+                    coroutineScope.launch {
+                        scaleAnim.animateTo(
+                            targetValue = 1f,
+                            animationSpec = spring(
+                                stiffness = Spring.StiffnessMediumLow,
+                                dampingRatio = Spring.DampingRatioMediumBouncy
+                            )
+                        )
+                    }
+                }
+            )
+        }
+}
+
+@Composable
+public fun Modifier.bounceClick(
+    enabled: Boolean = true,
+    pressedScale: Float = 0.93f,
+    onClick: () -> Unit
+): Modifier {
+    val coroutineScope = rememberCoroutineScope()
+    val scaleAnim = remember { Animatable(1f) }
+
+    return this
+        .graphicsLayer {
+            scaleX = scaleAnim.value
+            scaleY = scaleAnim.value
+        }
+        .pointerInput(enabled) {
+            if (!enabled) return@pointerInput
+            detectTapGestures(
+                onPress = {
+                    val startTime = kotlin.time.Clock.System.now().toEpochMilliseconds()
+                    val animJob = coroutineScope.launch {
+                        scaleAnim.animateTo(
+                            targetValue = pressedScale,
+                            animationSpec = tween(durationMillis = 60, easing = FastOutSlowInEasing)
+                        )
+                    }
+                    val released = tryAwaitRelease()
+                    val elapsedTime = kotlin.time.Clock.System.now().toEpochMilliseconds() - startTime
+                    val remainingHold = (100L - elapsedTime).coerceAtLeast(0L)
+                    if (remainingHold > 0L) {
+                        delay(remainingHold.milliseconds)
+                    }
+                    animJob.cancel()
+                    coroutineScope.launch {
+                        scaleAnim.animateTo(
+                            targetValue = 1f,
+                            animationSpec = spring(
+                                stiffness = Spring.StiffnessMediumLow,
+                                dampingRatio = Spring.DampingRatioMediumBouncy
+                            )
+                        )
+                    }
+                    if (released) {
+                        onClick()
+                    }
+                }
+            )
+        }
+}
 
 @Composable
 public fun BiteCoachTopBar(
@@ -402,7 +507,7 @@ public fun SuggestionChip(
             .clip(RoundedCornerShape(999.dp))
             .background(BiteCoachColors.SurfaceWhite)
             .border(1.dp, BiteCoachColors.BorderSlate, RoundedCornerShape(999.dp))
-            .clickable(onClick = onClick)
+            .bounceClick(onClick = onClick)
             .padding(horizontal = 12.dp, vertical = 6.dp)
     ) {
         Text(
