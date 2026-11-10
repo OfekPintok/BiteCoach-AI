@@ -23,6 +23,8 @@ kotlin {
         commonMain.dependencies {
             api(project(":feature:stats:domain"))
             api(project(":feature:stats:api"))
+            implementation(project(":feature:feed:api"))
+            implementation(project(":feature:profile:api"))
             implementation(project(":core:common"))
             implementation(project(":core:network"))
             implementation(project(":core:datastore"))

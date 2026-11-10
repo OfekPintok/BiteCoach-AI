@@ -137,6 +137,9 @@ public class StatsViewModel(
             is StatsAction.Refresh -> {
                 triggerRefresh(selectedRange.value, isManual = true)
             }
+            is StatsAction.ScreenAppeared -> {
+                triggerRefresh(selectedRange.value, isManual = false)
+            }
         }
     }
 

@@ -295,4 +295,25 @@ class StatsViewModelTest {
         // Should complete without error
         assertFalse(vm.uiState.value.isRefreshing)
     }
+
+    @Test
+    fun screenAppeared_triggersSilentRefreshWithoutSettingIsRefreshing() = runTest(testDispatcher) {
+        val repo = FakeStatsRepository()
+        repo.trends7DFlow.value = fixture7D
+        val vm = StatsViewModel(
+            observeStatsTrendsUseCase = ObserveStatsTrendsUseCase(repo),
+            refreshStatsUseCase = RefreshStatsUseCase(repo),
+            dispatcherProvider = dispatchers
+        )
+        advanceUntilIdle()
+
+        // Clear refreshedRange from init
+        repo.refreshedRange = null
+
+        vm.onAction(StatsAction.ScreenAppeared)
+        advanceUntilIdle()
+
+        assertEquals(StatsRange.SEVEN_DAYS, repo.refreshedRange)
+        assertFalse(vm.uiState.value.isRefreshing)
+    }
 }

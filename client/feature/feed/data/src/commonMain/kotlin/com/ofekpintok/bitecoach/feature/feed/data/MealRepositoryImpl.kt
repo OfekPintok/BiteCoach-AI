@@ -365,6 +365,18 @@ public class MealRepositoryImpl(
     override fun observeDailyWaterIntakeMl(date: LocalDate): Flow<Int> =
         observeDailyLog(date).map { it.totals.waterMl }
 
+    override fun observeDailyWater(startDate: LocalDate, endDate: LocalDate): Flow<Map<LocalDate, Int>> =
+        localDataSource.observeWaterIntakeMap().map { map ->
+            val result = mutableMapOf<LocalDate, Int>()
+            map.forEach { (dateIso, amount) ->
+                val parsed = runCatching { LocalDate.parse(dateIso) }.getOrNull()
+                if (parsed != null && parsed in startDate..endDate) {
+                    result[parsed] = amount
+                }
+            }
+            result
+        }
+
     override fun observeDailySummaries(): Flow<List<DailyThreadSummary>> =
         combine(
             localDataSource.observeDailySummaries(),

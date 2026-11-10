@@ -98,6 +98,9 @@ public class MealLocalDataSource(
     public fun observeWaterIntakeMl(dateIso: String): Flow<Int> =
         mealDao.observeWaterIntakeMap().map { map -> map[dateIso] ?: 0 }
 
+    public fun observeWaterIntakeMap(): Flow<Map<String, Int>> =
+        mealDao.observeWaterIntakeMap()
+
     public suspend fun getWaterIntakeMl(dateIso: String): Int =
         mealDao.getWaterIntakeMl(dateIso)
 

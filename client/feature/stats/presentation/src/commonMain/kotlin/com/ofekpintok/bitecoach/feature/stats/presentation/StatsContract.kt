@@ -67,6 +67,7 @@ public sealed interface StatsAction {
     public data class SelectRange(val range: StatsRange) : StatsAction
     public data class SelectMetric(val metric: StatsMetric) : StatsAction
     public data object Refresh : StatsAction
+    public data object ScreenAppeared : StatsAction
 }
 
 public sealed interface StatsEffect {

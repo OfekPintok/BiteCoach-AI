@@ -180,9 +180,12 @@ public class MockBackendRouter(
                 for (meal in mealsForDate) {
                     val totals = meal["totals"]?.jsonObject
                     totalCal += totals?.get("calories")?.jsonPrimitive?.doubleOrNull ?: 0.0
-                    totalPro += totals?.get("protein")?.jsonPrimitive?.doubleOrNull ?: 0.0
-                    totalCarb += totals?.get("carbs")?.jsonPrimitive?.doubleOrNull ?: 0.0
-                    totalFat += totals?.get("fat")?.jsonPrimitive?.doubleOrNull ?: 0.0
+                    totalPro += totals?.get("proteinGrams")?.jsonPrimitive?.doubleOrNull
+                        ?: totals?.get("protein")?.jsonPrimitive?.doubleOrNull ?: 0.0
+                    totalCarb += totals?.get("carbsGrams")?.jsonPrimitive?.doubleOrNull
+                        ?: totals?.get("carbs")?.jsonPrimitive?.doubleOrNull ?: 0.0
+                    totalFat += totals?.get("fatGrams")?.jsonPrimitive?.doubleOrNull
+                        ?: totals?.get("fat")?.jsonPrimitive?.doubleOrNull ?: 0.0
                     totalWater += totals?.get("waterMl")?.jsonPrimitive?.doubleOrNull ?: 0.0
                 }
 

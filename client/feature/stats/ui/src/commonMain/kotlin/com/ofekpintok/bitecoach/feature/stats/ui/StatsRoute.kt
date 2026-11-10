@@ -23,6 +23,10 @@ public fun StatsRoute(
     val state by viewModel.uiState.collectAsStateWithLifecycle()
     val snackbarHostState = remember { SnackbarHostState() }
 
+    LaunchedEffect(Unit) {
+        viewModel.onAction(com.ofekpintok.bitecoach.feature.stats.presentation.StatsAction.ScreenAppeared)
+    }
+
     LaunchedEffect(viewModel) {
         viewModel.effects.collect { effect ->
             when (effect) {

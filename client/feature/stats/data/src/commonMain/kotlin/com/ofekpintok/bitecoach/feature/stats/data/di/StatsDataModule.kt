@@ -18,6 +18,9 @@ public val statsDataModule: Module = module {
         StatsRepositoryImpl(
             remoteDataSource = get(),
             localDataSource = get(),
+            mealHistoryReader = getOrNull(),
+            timeZoneProvider = get(),
+            clockProvider = get(),
         )
     }
     single<StatsRepository> { get<StatsRepositoryImpl>() }
