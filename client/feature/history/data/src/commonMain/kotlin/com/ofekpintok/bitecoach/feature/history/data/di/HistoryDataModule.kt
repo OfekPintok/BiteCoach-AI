@@ -18,8 +18,7 @@ public val historyDataModule: Module = module {
     factory {
         ObserveDailyThreadsUseCase(
             repository = get(),
-            clock = get(),
-            timeZoneProvider = get()
+            currentDateProvider = get()
         )
     }
     factory { ObserveHistoryUserSummaryUseCase(get()) }

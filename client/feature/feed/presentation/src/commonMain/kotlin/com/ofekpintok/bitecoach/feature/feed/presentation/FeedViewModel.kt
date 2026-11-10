@@ -29,6 +29,7 @@ import kotlinx.coroutines.flow.Flow
 import kotlinx.coroutines.flow.MutableStateFlow
 import kotlinx.coroutines.flow.SharingStarted
 import kotlinx.coroutines.flow.StateFlow
+import kotlinx.coroutines.flow.asStateFlow
 import kotlinx.coroutines.flow.collect
 import kotlinx.coroutines.flow.combine
 import kotlinx.coroutines.flow.flatMapLatest
@@ -78,14 +79,12 @@ public class FeedViewModel(
         FeedMode.Live(currentDateProvider.currentDate())
     }
 
-    public val mode: FeedMode
-        get() = uiState.value.mode
+    private val _mode = MutableStateFlow(initialMode)
 
-    private val modeFlow: Flow<FeedMode> = if (parsedExplicitDate != null) {
-        flowOf(FeedMode.ReadOnly(parsedExplicitDate))
-    } else {
-        currentDateProvider.observeCurrentDate().map { today -> FeedMode.Live(today) }
-    }
+    public val mode: FeedMode
+        get() = _mode.value
+
+    private val modeFlow: Flow<FeedMode> = _mode.asStateFlow()
 
     private val transient = MutableStateFlow(TransientState())
     private val latestMeals = MutableStateFlow<List<Meal>>(emptyList())
@@ -176,19 +175,40 @@ public class FeedViewModel(
 
     init {
         refreshSilently()
-        viewModelScope.launch {
-            parseAndLogMealUseCase.loggedMeals.collect { meal ->
-                println("[ScrollTrace] 1. Meal logged: clientId=${meal.clientId}, rawInput='${meal.rawInput}'")
-                _effects.trySend(FeedEffect.ScrollToBottom)
-            }
-        }
         if (parsedExplicitDate == null) {
             viewModelScope.launch {
-                currentDateProvider.observeCurrentDate().collect { newDate ->
-                    refreshDailyLogUseCase(newDate)
+                parseAndLogMealUseCase.activeParseSession.collect { session ->
+                    if (session is ActiveParseSession.Parsing) {
+                        ensureTodayMode()
+                    }
+                }
+            }
+            viewModelScope.launch {
+                parseAndLogMealUseCase.loggedMeals.collect { meal ->
+                    ensureTodayMode()
+                    _effects.trySend(FeedEffect.ScrollToBottom)
+                }
+            }
+        } else {
+            viewModelScope.launch {
+                parseAndLogMealUseCase.loggedMeals.collect { meal ->
+                    _effects.trySend(FeedEffect.ScrollToBottom)
                 }
             }
         }
+    }
+
+    private fun ensureTodayMode(): Boolean {
+        if (parsedExplicitDate != null) return false
+        val today = currentDateProvider.currentDate()
+        if (_mode.value.date != today) {
+            _mode.value = FeedMode.Live(today)
+            viewModelScope.launch {
+                refreshDailyLogUseCase(today)
+            }
+            return true
+        }
+        return false
     }
 
     public fun onAction(action: FeedAction) {
@@ -233,6 +253,7 @@ public class FeedViewModel(
         val rawText = transient.value.inputText.trim()
         if (rawText.isEmpty() || parseAndLogMealUseCase.activeParseSession.value is ActiveParseSession.Parsing) return
 
+        ensureTodayMode()
         transient.update { it.copy(inputText = "") }
         executeStreamParse(rawText)
     }
@@ -241,6 +262,8 @@ public class FeedViewModel(
         if (mode.isReadOnly) return
         val trimmed = rawInput.trim()
         if (trimmed.isEmpty()) return
+
+        ensureTodayMode()
         executeStreamParse(trimmed)
     }
 
@@ -252,6 +275,7 @@ public class FeedViewModel(
 
     private fun handleAddWaterGlass() {
         if (mode.isReadOnly) return
+        ensureTodayMode()
         viewModelScope.launch {
             addWaterGlassUseCase(date = mode.date, isReadOnly = mode.isReadOnly).onFailure { err ->
                 _effects.trySend(FeedEffect.ShowSnackbar(err.message ?: "Failed to log water glass."))
@@ -262,6 +286,7 @@ public class FeedViewModel(
     private fun handleRefresh() {
         viewModelScope.launch {
             transient.update { it.copy(isRefreshing = true) }
+            ensureTodayMode()
             refreshDailyLogUseCase(mode.date)
                 .onFailure { err ->
                     _effects.trySend(FeedEffect.ShowSnackbar(err.message ?: "Failed to refresh feed."))

@@ -1,18 +1,13 @@
 package com.ofekpintok.bitecoach.feature.history.domain
 
 import app.cash.turbine.test
-import com.ofekpintok.bitecoach.core.common.ClockProvider
-import com.ofekpintok.bitecoach.core.common.TimeZoneProvider
+import com.ofekpintok.bitecoach.core.common.CurrentDateProvider
 import com.ofekpintok.bitecoach.feature.feed.api.DailyThreadSummary
 import com.ofekpintok.bitecoach.feature.profile.api.UserSummary
 import kotlinx.coroutines.flow.Flow
 import kotlinx.coroutines.flow.MutableStateFlow
 import kotlinx.coroutines.test.runTest
 import kotlinx.datetime.LocalDate
-import kotlinx.datetime.LocalDateTime
-import kotlinx.datetime.LocalTime
-import kotlinx.datetime.TimeZone
-import kotlinx.datetime.toInstant
 import kotlin.test.Test
 import kotlin.test.assertEquals
 import kotlin.test.assertFalse
@@ -21,12 +16,11 @@ import kotlin.test.assertTrue
 
 class HistoryDomainTest {
 
-    private val utc = TimeZone.UTC
     private val fixedToday = LocalDate(2026, 11, 8)
-    private val fixedClock = ClockProvider {
-        LocalDateTime(fixedToday, LocalTime(12, 0)).toInstant(utc).toEpochMilliseconds()
+    private val fixedDateProvider = object : CurrentDateProvider {
+        override fun currentDate(): LocalDate = fixedToday
+        override fun observeCurrentDate(): Flow<LocalDate> = kotlinx.coroutines.flow.flowOf(fixedToday)
     }
-    private val fixedTimeZone = TimeZoneProvider { utc }
 
     private class FakeHistoryRepository : HistoryRepository {
         val summariesFlow = MutableStateFlow<List<DailyThreadSummary>>(emptyList())
@@ -49,8 +43,7 @@ class HistoryDomainTest {
         val repository = FakeHistoryRepository()
         val useCase = ObserveDailyThreadsUseCase(
             repository = repository,
-            clock = fixedClock,
-            timeZoneProvider = fixedTimeZone
+            currentDateProvider = fixedDateProvider
         )
 
         useCase().test {
@@ -99,8 +92,7 @@ class HistoryDomainTest {
 
         val useCase = ObserveDailyThreadsUseCase(
             repository = repository,
-            clock = fixedClock,
-            timeZoneProvider = fixedTimeZone
+            currentDateProvider = fixedDateProvider
         )
 
         useCase().test {
@@ -157,5 +149,62 @@ class HistoryDomainTest {
         val result = refreshUseCase()
         assertTrue(result.isSuccess)
         assertEquals(HistoryRepository.DEFAULT_HISTORY_DAYS, repository.refreshDaysCalled)
+    }
+
+    @Test
+    fun `ObserveDailyThreadsUseCase updates today and yesterday dynamically when date provider emits midnight rollover`() = runTest {
+        val repository = FakeHistoryRepository()
+        val yesterdayDate = LocalDate(2026, 11, 9)
+        val todayDate = LocalDate(2026, 11, 10)
+        repository.summariesFlow.value = listOf(
+            DailyThreadSummary(
+                date = yesterdayDate,
+                mealCount = 2,
+                totalCalories = 1200,
+                lastMealPreview = "Pasta with chicken"
+            )
+        )
+
+        val dateFlow = MutableStateFlow(yesterdayDate)
+        val testDateProvider = object : CurrentDateProvider {
+            override fun currentDate(): LocalDate = dateFlow.value
+            override fun observeCurrentDate(): Flow<LocalDate> = dateFlow
+        }
+
+        val useCase = ObserveDailyThreadsUseCase(
+            repository = repository,
+            currentDateProvider = testDateProvider
+        )
+
+        useCase().test {
+            // Before midnight: 2026-11-09 is Today
+            val beforeMidnight = awaitItem()
+            assertEquals(1, beforeMidnight.size)
+            assertEquals(yesterdayDate, beforeMidnight[0].date)
+            assertTrue(beforeMidnight[0].isToday)
+            assertFalse(beforeMidnight[0].isYesterday)
+            assertEquals(2, beforeMidnight[0].mealCount)
+
+            // Midnight rollover to 2026-11-10
+            dateFlow.value = todayDate
+
+            val afterMidnight = awaitItem()
+            assertEquals(2, afterMidnight.size)
+            // Today (2026-11-10) is now at top
+            assertEquals(todayDate, afterMidnight[0].date)
+            assertTrue(afterMidnight[0].isToday)
+            assertFalse(afterMidnight[0].isYesterday)
+            assertEquals(0, afterMidnight[0].mealCount)
+
+            // Yesterday (2026-11-09) is second with all progress intact
+            assertEquals(yesterdayDate, afterMidnight[1].date)
+            assertFalse(afterMidnight[1].isToday)
+            assertTrue(afterMidnight[1].isYesterday)
+            assertEquals(2, afterMidnight[1].mealCount)
+            assertEquals(1200, afterMidnight[1].totalCalories)
+            assertEquals("Pasta with chicken", afterMidnight[1].lastMealPreview)
+
+            cancelAndIgnoreRemainingEvents()
+        }
     }
 }

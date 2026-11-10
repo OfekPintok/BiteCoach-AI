@@ -673,6 +673,87 @@ public object BiteCoachIcons {
     }
 
     /**
+     * Material Symbol `chat_bubble` (outlined 24x24 viewport)
+     */
+    public val ChatBubble: ImageVector by lazy {
+        ImageVector.Builder(
+            name = "ChatBubble",
+            defaultWidth = 24.dp,
+            defaultHeight = 24.dp,
+            viewportWidth = 24f,
+            viewportHeight = 24f
+        ).apply {
+            path(
+                fill = SolidColor(Color.Black),
+                pathFillType = PathFillType.EvenOdd
+            ) {
+                moveTo(20f, 2f)
+                horizontalLineTo(4f)
+                curveTo(2.9f, 2f, 2f, 2.9f, 2f, 4f)
+                verticalLineToRelative(18f)
+                lineToRelative(4f, -4f)
+                horizontalLineToRelative(14f)
+                curveToRelative(1.1f, 0f, 2f, -0.9f, 2f, -2f)
+                verticalLineTo(4f)
+                curveToRelative(0f, -1.1f, -0.9f, -2f, -2f, -2f)
+                close()
+                moveTo(20f, 16f)
+                horizontalLineTo(5.17f)
+                lineTo(4f, 17.17f)
+                verticalLineTo(4f)
+                horizontalLineToRelative(16f)
+                verticalLineToRelative(12f)
+                close()
+            }
+        }.build()
+    }
+
+    /**
+     * Material Symbol `person` (outlined 24x24 viewport)
+     */
+    public val Person: ImageVector by lazy {
+        ImageVector.Builder(
+            name = "Person",
+            defaultWidth = 24.dp,
+            defaultHeight = 24.dp,
+            viewportWidth = 24f,
+            viewportHeight = 24f
+        ).apply {
+            path(
+                fill = SolidColor(Color.Black),
+                pathFillType = PathFillType.NonZero
+            ) {
+                // Head outline
+                moveTo(12f, 6f)
+                curveToRelative(1.1f, 0f, 2f, 0.9f, 2f, 2f)
+                reflectiveCurveToRelative(-0.9f, 2f, -2f, 2f)
+                reflectiveCurveToRelative(-2f, -0.9f, -2f, -2f)
+                reflectiveCurveToRelative(0.9f, -2f, 2f, -2f)
+                close()
+                moveTo(12f, 4f)
+                curveToRelative(-2.21f, 0f, -4f, 1.79f, -4f, 4f)
+                reflectiveCurveToRelative(1.79f, 4f, 4f, 4f)
+                reflectiveCurveToRelative(4f, -1.79f, 4f, -4f)
+                reflectiveCurveToRelative(-1.79f, -4f, -4f, -4f)
+                close()
+                // Torso / shoulders outline
+                moveTo(12f, 16f)
+                curveToRelative(2.7f, 0f, 5.8f, 1.29f, 6f, 2f)
+                horizontalLineTo(6f)
+                curveToRelative(0.23f, -0.72f, 3.31f, -2f, 6f, -2f)
+                close()
+                moveTo(12f, 14f)
+                curveToRelative(-2.67f, 0f, -8f, 1.34f, -8f, 4f)
+                verticalLineToRelative(2f)
+                horizontalLineToRelative(16f)
+                verticalLineToRelative(-2f)
+                curveToRelative(0f, -2.66f, -5.33f, -4f, -8f, -4f)
+                close()
+            }
+        }.build()
+    }
+
+    /**
      * Material Symbol `bar_chart` (24x24 viewport)
      */
     public val BarChart: ImageVector by lazy {

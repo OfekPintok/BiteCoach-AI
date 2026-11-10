@@ -82,7 +82,7 @@ class FeedViewModelTest {
     }
 
     @Test
-    fun `live mode rolls over at midnight and switches HUD to today while preserving input draft`() = runTest {
+    fun `live mode does not roll over at midnight while idle and only navigates to today on meal log`() = runTest {
         val env = TestEnv()
         val initialDate = LocalDate(2026, 5, 6)
         val nextDate = LocalDate(2026, 5, 7)
@@ -111,18 +111,45 @@ class FeedViewModelTest {
             val loaded = awaitItem()
             assertEquals(initialDate, loaded.mode.date)
             assertEquals(150, loaded.hud.caloriesConsumed)
+            assertFalse(loaded.showEmptyState)
 
-            vm.onAction(FeedAction.InputChanged("Draft meal message"))
+            vm.onAction(FeedAction.InputChanged("Breakfast eggs"))
             val draftState = awaitItem()
-            assertEquals("Draft meal message", draftState.inputText)
+            assertEquals("Breakfast eggs", draftState.inputText)
 
+            // Midnight strikes: date provider moves to next day.
+            // IDLE: feed must NOT roll over, HUD must NOT zero out, empty state must NOT show.
             env.dateProvider.emitDate(nextDate)
+            env.nowEpochMillis = LocalDateTime(2026, 5, 7, 0, 5, 0).toInstant(testTimeZone).toEpochMilliseconds()
 
-            val rolledOver = awaitItem()
-            assertEquals(nextDate, rolledOver.mode.date)
-            assertEquals(0, rolledOver.hud.caloriesConsumed)
-            assertEquals("Draft meal message", rolledOver.inputText)
-            assertTrue(rolledOver.showEmptyState)
+            assertEquals(initialDate, vm.uiState.value.mode.date)
+            assertEquals(150, vm.uiState.value.hud.caloriesConsumed)
+            assertEquals("Breakfast eggs", vm.uiState.value.inputText)
+            assertFalse(vm.uiState.value.showEmptyState)
+
+            // User logs a new meal: now it navigates to today's screen and displays shimmer skeleton
+            env.parser.streamEvents = listOf(
+                ParseMealStreamEvent.Status("Analyzing meal..."),
+                ParseMealStreamEvent.Completed(
+                    ParsedMeal(
+                        openingText = "Logged your breakfast!",
+                        items = listOf(
+                            ParsedMealItem("Eggs", "🍳", "2 eggs", 120, MacroNutrients(200, 14.0, 2.0, 15.0, 0))
+                        ),
+                        totals = MacroNutrients(200, 14.0, 2.0, 15.0, 0),
+                        coachTip = "High protein start!"
+                    )
+                )
+            )
+
+            vm.onAction(FeedAction.SendMessage)
+            advanceUntilIdle()
+
+            val completedState = expectMostRecentItem()
+            assertEquals(nextDate, completedState.mode.date)
+            assertEquals("", completedState.inputText)
+            assertEquals(200, completedState.hud.caloriesConsumed)
+            assertFalse(completedState.showEmptyState)
 
             cancelAndIgnoreRemainingEvents()
         }
@@ -468,7 +495,8 @@ class FeedViewModelTest {
         val parser = FakeStreamMealParser()
         private var idSeq = 0
         private val idGen = IdGenerator { "id_${++idSeq}" }
-        private val clock = ClockProvider { todayEpochMillis }
+        var nowEpochMillis: Long = todayEpochMillis
+        private val clock = ClockProvider { nowEpochMillis }
         private val tzProvider = TimeZoneProvider { testTimeZone }
         val dateProvider = FakeCurrentDateProvider(LocalDate(2026, 5, 6))
         private val goalsProvider = object : DailyGoalsProvider {

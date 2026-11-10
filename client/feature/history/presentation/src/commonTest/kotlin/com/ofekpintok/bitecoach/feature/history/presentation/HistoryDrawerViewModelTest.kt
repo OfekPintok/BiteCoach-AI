@@ -1,8 +1,7 @@
 package com.ofekpintok.bitecoach.feature.history.presentation
 
 import app.cash.turbine.test
-import com.ofekpintok.bitecoach.core.common.ClockProvider
-import com.ofekpintok.bitecoach.core.common.TimeZoneProvider
+import com.ofekpintok.bitecoach.core.testing.FakeCurrentDateProvider
 import com.ofekpintok.bitecoach.feature.feed.api.DailyThreadSummary
 import com.ofekpintok.bitecoach.feature.history.domain.HistoryRepository
 import com.ofekpintok.bitecoach.feature.history.domain.ObserveDailyThreadsUseCase
@@ -25,10 +24,7 @@ import kotlinx.coroutines.test.resetMain
 import kotlinx.coroutines.test.runTest
 import kotlinx.coroutines.test.setMain
 import kotlinx.datetime.LocalDate
-import kotlinx.datetime.LocalDateTime
-import kotlinx.datetime.LocalTime
 import kotlinx.datetime.TimeZone
-import kotlinx.datetime.toInstant
 
 @OptIn(ExperimentalCoroutinesApi::class)
 class HistoryDrawerViewModelTest {
@@ -37,11 +33,6 @@ class HistoryDrawerViewModelTest {
     private val utc = TimeZone.UTC
     private val today = LocalDate(2026, 11, 8)
     private val yesterday = LocalDate(2026, 11, 7)
-
-    private val fixedClock = ClockProvider {
-        LocalDateTime(today, LocalTime(14, 0)).toInstant(utc).toEpochMilliseconds()
-    }
-    private val fixedTimeZone = TimeZoneProvider { utc }
 
     private class FakeHistoryRepository : HistoryRepository {
         val summariesFlow = MutableStateFlow<List<DailyThreadSummary>>(emptyList())
@@ -169,8 +160,7 @@ class HistoryDrawerViewModelTest {
         HistoryDrawerViewModel(
             observeDailyThreadsUseCase = ObserveDailyThreadsUseCase(
                 repository = repository,
-                clock = fixedClock,
-                timeZoneProvider = fixedTimeZone
+                currentDateProvider = FakeCurrentDateProvider(today)
             ),
             observeUserSummaryUseCase = ObserveHistoryUserSummaryUseCase(repository),
             refreshHistoryThreadsUseCase = RefreshHistoryThreadsUseCase(repository)

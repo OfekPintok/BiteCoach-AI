@@ -9,6 +9,7 @@ public interface HistoryDrawerSlot {
         selectedDateIso: String?,
         onDaySelected: (dateIso: String?) -> Unit,
         onSettingsClick: () -> Unit,
-        modifier: Modifier = Modifier
+        modifier: Modifier = Modifier,
+        isOpen: Boolean = false
     )
 }

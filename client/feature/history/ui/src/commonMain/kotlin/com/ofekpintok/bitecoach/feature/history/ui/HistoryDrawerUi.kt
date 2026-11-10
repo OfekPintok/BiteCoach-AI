@@ -85,14 +85,20 @@ internal class DefaultHistoryDrawerSlot : HistoryDrawerSlot {
         selectedDateIso: String?,
         onDaySelected: (dateIso: String?) -> Unit,
         onSettingsClick: () -> Unit,
-        modifier: Modifier
+        modifier: Modifier,
+        isOpen: Boolean
     ) {
         val viewModel: HistoryDrawerViewModel = koinViewModel()
         val state by viewModel.uiState.collectAsStateWithLifecycle()
 
         LaunchedEffect(selectedDateIso) {
             viewModel.onAction(HistoryDrawerAction.SyncSelectedDate(selectedDateIso))
-            viewModel.onAction(HistoryDrawerAction.Refresh)
+        }
+
+        LaunchedEffect(isOpen) {
+            if (isOpen) {
+                viewModel.onAction(HistoryDrawerAction.Refresh)
+            }
         }
 
         LaunchedEffect(viewModel) {

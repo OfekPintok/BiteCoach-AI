@@ -1,26 +1,21 @@
 package com.ofekpintok.bitecoach.feature.history.domain
 
-import com.ofekpintok.bitecoach.core.common.ClockProvider
-import com.ofekpintok.bitecoach.core.common.TimeZoneProvider
+import com.ofekpintok.bitecoach.core.common.CurrentDateProvider
 import com.ofekpintok.bitecoach.feature.profile.api.UserSummary
-import kotlin.time.Instant
 import kotlinx.coroutines.flow.Flow
-import kotlinx.coroutines.flow.map
+import kotlinx.coroutines.flow.combine
 import kotlinx.datetime.DateTimeUnit
 import kotlinx.datetime.minus
-import kotlinx.datetime.toLocalDateTime
 
 public class ObserveDailyThreadsUseCase(
     private val repository: HistoryRepository,
-    private val clock: ClockProvider,
-    private val timeZoneProvider: TimeZoneProvider
+    private val currentDateProvider: CurrentDateProvider
 ) {
     public operator fun invoke(): Flow<List<DailyThreadItem>> =
-        repository.observeDailySummaries().map { summaries ->
-            val timeZone = timeZoneProvider.currentTimeZone()
-            val today = Instant.fromEpochMilliseconds(clock.nowEpochMillis())
-                .toLocalDateTime(timeZone)
-                .date
+        combine(
+            repository.observeDailySummaries(),
+            currentDateProvider.observeCurrentDate()
+        ) { summaries, today ->
             val yesterday = today.minus(1, DateTimeUnit.DAY)
 
             val byDate = summaries.associateBy { it.date }

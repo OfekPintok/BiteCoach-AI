@@ -141,4 +141,46 @@ class ShellDrawerNavigationHandlerTest {
         assertEquals(SettingsKey, navigator.currentKey.value)
         handler.cancel()
     }
+
+    @Test
+    fun `isParsing triggers immediate navigation to live Today when currently on historical LogKey`() = runTest {
+        val navigator = AppNavigator()
+        navigator.switchTopLevel(LogKey(dateIso = "2026-11-08"))
+        assertTrue((navigator.currentKey.value as LogKey).isReadOnly)
+
+        val isParsingFlow = MutableSharedFlow<Boolean>(extraBufferCapacity = 1)
+        val handler = ShellDrawerNavigationHandler(
+            navigator = navigator,
+            isParsing = isParsingFlow,
+            scope = backgroundScope
+        )
+        runCurrent()
+
+        isParsingFlow.emit(true)
+        runCurrent()
+
+        assertEquals(LogKey(dateIso = null), navigator.currentKey.value)
+        assertFalse((navigator.currentKey.value as LogKey).isReadOnly)
+        handler.cancel()
+    }
+
+    @Test
+    fun `isParsing does not navigate away if on non-LogKey screen`() = runTest {
+        val navigator = AppNavigator()
+        navigator.switchTopLevel(SettingsKey)
+
+        val isParsingFlow = MutableSharedFlow<Boolean>(extraBufferCapacity = 1)
+        val handler = ShellDrawerNavigationHandler(
+            navigator = navigator,
+            isParsing = isParsingFlow,
+            scope = backgroundScope
+        )
+        runCurrent()
+
+        isParsingFlow.emit(true)
+        runCurrent()
+
+        assertEquals(SettingsKey, navigator.currentKey.value)
+        handler.cancel()
+    }
 }

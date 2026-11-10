@@ -15,6 +15,7 @@ import kotlinx.datetime.LocalDate
 public class ShellDrawerNavigationHandler(
     private val navigator: AppNavigator,
     loggedMealDates: Flow<LocalDate>? = null,
+    isParsing: Flow<Boolean>? = null,
     scope: CoroutineScope? = null
 ) {
     public val activeSelectedDateIso: Flow<String?> =
@@ -25,14 +26,30 @@ public class ShellDrawerNavigationHandler(
     private val loggedMealsJob: Job? = if (loggedMealDates != null && scope != null) {
         loggedMealDates
             .onEach {
-                val current = navigator.currentKey.value
-                if (current is LogKey && current.isReadOnly) {
-                    onDaySelected(null)
+                navigateToTodayIfHistorical()
+            }
+            .launchIn(scope)
+    } else {
+        null
+    }
+
+    private val isParsingJob: Job? = if (isParsing != null && scope != null) {
+        isParsing
+            .onEach { parsing ->
+                if (parsing) {
+                    navigateToTodayIfHistorical()
                 }
             }
             .launchIn(scope)
     } else {
         null
+    }
+
+    private fun navigateToTodayIfHistorical() {
+        val current = navigator.currentKey.value
+        if (current is LogKey && current.isReadOnly) {
+            onDaySelected(null)
+        }
     }
 
     public fun onDaySelected(dateIso: String?) {
@@ -45,5 +62,6 @@ public class ShellDrawerNavigationHandler(
 
     public fun cancel() {
         loggedMealsJob?.cancel()
+        isParsingJob?.cancel()
     }
 }

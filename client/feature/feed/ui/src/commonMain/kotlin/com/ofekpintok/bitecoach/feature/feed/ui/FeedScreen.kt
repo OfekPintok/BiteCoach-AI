@@ -216,37 +216,37 @@ public fun FeedRoute(
     val coroutineScope = rememberCoroutineScope()
     val listState = rememberLazyListState()
 
+    suspend fun scrollToBottom() {
+        val targetIndex = if (uiState.showEmptyState) 1 else uiState.timeline.size
+        if (targetIndex <= 0) return
+
+        snapshotFlow { listState.layoutInfo.totalItemsCount }
+            .first { it >= targetIndex + 1 }
+
+        try {
+            listState.animateScrollToItem(index = targetIndex, scrollOffset = 2000)
+        } catch (_: Exception) { }
+    }
+
     LaunchedEffect(viewModel) {
         viewModel.effects.collect { effect ->
             when (effect) {
                 is FeedEffect.ShowSnackbar -> {
                     snackbarHostState.showSnackbar(effect.message)
                 }
-                FeedEffect.ScrollToBottom -> Unit
+                FeedEffect.ScrollToBottom -> {
+                    scrollToBottom()
+                }
             }
         }
     }
 
-    val lastTimelineKey = uiState.timeline.lastOrNull()?.key
-    LaunchedEffect(lastTimelineKey, uiState.isSending) {
-        val lastKey = lastTimelineKey ?: return@LaunchedEffect
-        println("[ScrollTrace] 1. Trigger requested: lastKey=$lastKey, isSending=${uiState.isSending}, timelineSize=${uiState.timeline.size}")
-
-        val targetIndex = if (uiState.showEmptyState) 1 else uiState.timeline.size
-        if (targetIndex <= 0) return@LaunchedEffect
-
-        snapshotFlow { listState.layoutInfo.totalItemsCount }
-            .first { it >= targetIndex + 1 }
-
-        println("[ScrollTrace] 2. LayoutInfo ready: totalItemsCount=${listState.layoutInfo.totalItemsCount}, targetIndex=$targetIndex")
-
-        try {
-            listState.animateScrollToItem(index = targetIndex, scrollOffset = 2000)
-            val visibleIndices = listState.layoutInfo.visibleItemsInfo.map { it.index }
-            println("[ScrollTrace] 3. Scroll completed: targetIndex=$targetIndex, visibleIndices=$visibleIndices, canScrollForward=${listState.canScrollForward}")
-        } catch (e: Exception) {
-            println("[ScrollTrace] 3. Scroll cancelled or interrupted: ${e.message}")
+    var wasSending by remember(dateIso) { mutableStateOf(false) }
+    LaunchedEffect(uiState.isSending) {
+        if (uiState.isSending && !wasSending) {
+            scrollToBottom()
         }
+        wasSending = uiState.isSending
     }
 
     Box(modifier = modifier.fillMaxSize()) {
