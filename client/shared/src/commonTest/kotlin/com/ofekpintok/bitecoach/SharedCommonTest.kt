@@ -1,5 +1,9 @@
 package com.ofekpintok.bitecoach
 
+import com.ofekpintok.bitecoach.core.datastore.InMemoryPreferencesStore
+import com.ofekpintok.bitecoach.core.datastore.InMemorySecureStorage
+import com.ofekpintok.bitecoach.core.datastore.PreferencesStore
+import com.ofekpintok.bitecoach.core.datastore.SecureStorage
 import com.ofekpintok.bitecoach.core.network.UnauthorizedHandler
 import com.ofekpintok.bitecoach.di.sharedCoreModules
 import com.ofekpintok.bitecoach.feature.auth.domain.AuthRepository
@@ -52,8 +56,11 @@ class SharedCommonTest {
         }
         val testEngineModule = module {
             single<HttpClientEngine> { dummyEngine }
+            single<PreferencesStore> { InMemoryPreferencesStore() }
+            single<SecureStorage> { InMemorySecureStorage() }
         }
         val koinApp = koinApplication {
+            allowOverride(true)
             modules(sharedCoreModules(listOf(testEngineModule)))
         }
         try {

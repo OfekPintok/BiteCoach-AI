@@ -30,4 +30,30 @@ class ModuleBoundaryValidatorTest {
         assertTrue(violations[0].contains(":feature:feed:data -> :feature:profile:data"))
         assertTrue(violations[1].contains(":feature:suggestions:domain -> :feature:feed:domain"))
     }
+
+    @Test
+    fun `rejects domain depending on data presentation or ui`() {
+        val graph = mapOf(
+            ":feature:feed:domain" to listOf(":feature:feed:data"),
+            ":feature:auth:domain" to listOf(":feature:auth:presentation"),
+            ":feature:profile:domain" to listOf(":core:ui")
+        )
+
+        val violations = ModuleBoundaryValidator.validate(graph)
+        assertEquals(3, violations.size)
+        assertTrue(violations[0].contains("domain must not depend on data, presentation, or ui"))
+        assertTrue(violations[1].contains("domain must not depend on data, presentation, or ui"))
+        assertTrue(violations[2].contains("domain must not depend on data, presentation, or ui"))
+    }
+
+    @Test
+    fun `rejects ui depending on data`() {
+        val graph = mapOf(
+            ":feature:feed:ui" to listOf(":feature:feed:data")
+        )
+
+        val violations = ModuleBoundaryValidator.validate(graph)
+        assertEquals(1, violations.size)
+        assertTrue(violations[0].contains("ui must not depend on data"))
+    }
 }
