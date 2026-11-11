@@ -202,6 +202,7 @@ import org.koin.core.parameter.parametersOf
 import kotlin.math.roundToInt
 
 import androidx.compose.runtime.rememberCoroutineScope
+import kotlinx.coroutines.delay
 import kotlinx.coroutines.launch
 
 private val StitchDarkEmerald = Color(0xFF065F46)
@@ -2588,185 +2589,207 @@ private fun EditPortionItemRow(
     onDeleteItem: () -> Unit,
     modifier: Modifier = Modifier
 ) {
+    val coroutineScope = rememberCoroutineScope()
+    var isVisible by remember(item.id) { mutableStateOf(true) }
     val density = LocalDensity.current
     val maxRevealPx = remember(density) { with(density) { 68.dp.toPx() } }
-    var offsetX by remember { mutableStateOf(0f) }
+    var offsetX by remember(item.id) { mutableStateOf(0f) }
     val animatedOffsetX by animateFloatAsState(
         targetValue = offsetX,
         animationSpec = spring(stiffness = Spring.StiffnessMediumLow)
     )
 
-    Box(
-        modifier = modifier
-            .fillMaxWidth()
-            .height(IntrinsicSize.Min)
-    ) {
-        // Revealed red delete button underneath
-        Surface(
-            modifier = Modifier
-                .align(Alignment.CenterEnd)
-                .fillMaxHeight()
-                .width(64.dp)
-                .clip(RoundedCornerShape(14.dp))
-                .clickable(onClick = onDeleteItem),
-            shape = RoundedCornerShape(14.dp),
-            color = BiteCoachColors.ErrorRed
-        ) {
-            Box(
-                modifier = Modifier.fillMaxSize(),
-                contentAlignment = Alignment.Center
-            ) {
-                Icon(
-                    imageVector = BiteCoachIcons.Delete,
-                    contentDescription = stringResource(Res.string.feed_edit_portions_delete_item, item.name),
-                    tint = Color.White,
-                    modifier = Modifier.size(22.dp)
-                )
-            }
+    fun triggerDelete() {
+        if (!isVisible) return
+        isVisible = false
+        coroutineScope.launch {
+            delay(260)
+            onDeleteItem()
         }
+    }
 
-        // Foreground food item card
-        Surface(
+    AnimatedVisibility(
+        visible = isVisible,
+        exit = shrinkVertically(
+            animationSpec = tween(durationMillis = 260),
+            shrinkTowards = Alignment.Top
+        ) + fadeOut(animationSpec = tween(durationMillis = 180)),
+        modifier = modifier
+    ) {
+        Box(
             modifier = Modifier
                 .fillMaxWidth()
-                .offset { IntOffset(animatedOffsetX.roundToInt(), 0) }
-                .pointerInput(item.id) {
-                    detectHorizontalDragGestures(
-                        onDragEnd = {
-                            offsetX = if (offsetX < -maxRevealPx / 2f) -maxRevealPx else 0f
-                        },
-                        onDragCancel = {
-                            offsetX = 0f
-                        },
-                        onHorizontalDrag = { change, dragAmount ->
-                            change.consume()
-                            offsetX = (offsetX + dragAmount).coerceIn(-maxRevealPx, 0f)
-                        }
+                .height(IntrinsicSize.Min)
+        ) {
+            // Revealed red delete button underneath
+            Surface(
+                modifier = Modifier
+                    .align(Alignment.CenterEnd)
+                    .fillMaxHeight()
+                    .width(64.dp)
+                    .clip(RoundedCornerShape(14.dp))
+                    .clickable { triggerDelete() },
+                shape = RoundedCornerShape(14.dp),
+                color = BiteCoachColors.ErrorRed
+            ) {
+                Box(
+                    modifier = Modifier.fillMaxSize(),
+                    contentAlignment = Alignment.Center
+                ) {
+                    Icon(
+                        imageVector = BiteCoachIcons.Delete,
+                        contentDescription = stringResource(Res.string.feed_edit_portions_delete_item, item.name),
+                        tint = Color.White,
+                        modifier = Modifier.size(22.dp)
                     )
                 }
-                .clickable(
-                    enabled = animatedOffsetX < -5f,
-                    onClick = { offsetX = 0f }
-                ),
-            shape = RoundedCornerShape(14.dp),
-            color = BiteCoachColors.BackgroundSlate,
-            border = BorderStroke(1.dp, BiteCoachColors.BorderSlate)
-        ) {
-            Row(
+            }
+
+            // Foreground food item card
+            Surface(
                 modifier = Modifier
                     .fillMaxWidth()
-                    .padding(12.dp),
-                verticalAlignment = Alignment.CenterVertically
+                    .offset { IntOffset(animatedOffsetX.roundToInt(), 0) }
+                    .pointerInput(item.id) {
+                        detectHorizontalDragGestures(
+                            onDragEnd = {
+                                offsetX = if (offsetX < -maxRevealPx / 2f) -maxRevealPx else 0f
+                            },
+                            onDragCancel = {
+                                offsetX = 0f
+                            },
+                            onHorizontalDrag = { change, dragAmount ->
+                                change.consume()
+                                offsetX = (offsetX + dragAmount).coerceIn(-maxRevealPx, 0f)
+                            }
+                        )
+                    }
+                    .clickable(
+                        enabled = animatedOffsetX < -5f,
+                        onClick = { offsetX = 0f }
+                    ),
+                shape = RoundedCornerShape(14.dp),
+                color = BiteCoachColors.BackgroundSlate,
+                border = BorderStroke(1.dp, BiteCoachColors.BorderSlate)
             ) {
-                Text(text = item.emoji, fontSize = 22.sp)
-                Spacer(modifier = Modifier.width(10.dp))
-                Column(modifier = Modifier.weight(1f)) {
-                    Text(
-                        text = item.name,
-                        color = BiteCoachColors.TextPrimary,
-                        fontSize = 14.sp,
-                        fontWeight = FontWeight.Bold,
-                        maxLines = 1,
-                        overflow = TextOverflow.Ellipsis
-                    )
-                    Spacer(modifier = Modifier.height(2.dp))
-                    Text(
-                        text = "${NutritionFormatter.formatCalories(item.previewMacros.calories)} kcal • " +
-                            "${NutritionFormatter.formatGrams(item.previewMacros.proteinGrams)} P",
-                        color = BiteCoachColors.TextSecondary,
-                        fontSize = 12.sp
-                    )
-                    Spacer(modifier = Modifier.height(2.dp))
+                Row(
+                    modifier = Modifier
+                        .fillMaxWidth()
+                        .padding(12.dp),
+                    verticalAlignment = Alignment.CenterVertically
+                ) {
+                    Text(text = item.emoji, fontSize = 22.sp)
+                    Spacer(modifier = Modifier.width(10.dp))
+                    Column(modifier = Modifier.weight(1f)) {
+                        Text(
+                            text = item.name,
+                            color = BiteCoachColors.TextPrimary,
+                            fontSize = 14.sp,
+                            fontWeight = FontWeight.Bold,
+                            maxLines = 1,
+                            overflow = TextOverflow.Ellipsis
+                        )
+                        Spacer(modifier = Modifier.height(2.dp))
+                        Text(
+                            text = "${NutritionFormatter.formatCalories(item.previewMacros.calories)} kcal • " +
+                                "${NutritionFormatter.formatGrams(item.previewMacros.proteinGrams)} P",
+                            color = BiteCoachColors.TextSecondary,
+                            fontSize = 12.sp
+                        )
+                        Spacer(modifier = Modifier.height(2.dp))
+                        Row(
+                            verticalAlignment = Alignment.CenterVertically,
+                            horizontalArrangement = Arrangement.spacedBy(2.dp)
+                        ) {
+                            Icon(
+                                imageVector = BiteCoachIcons.ChevronRight,
+                                contentDescription = null,
+                                tint = BiteCoachColors.TextMuted,
+                                modifier = Modifier
+                                    .size(11.dp)
+                                    .graphicsLayer(rotationZ = 180f)
+                            )
+                            Text(
+                                text = stringResource(Res.string.feed_edit_portions_swipe_hint),
+                                color = BiteCoachColors.TextMuted,
+                                fontSize = 10.sp
+                            )
+                        }
+                    }
+
+                    Spacer(modifier = Modifier.width(8.dp))
+
                     Row(
                         verticalAlignment = Alignment.CenterVertically,
-                        horizontalArrangement = Arrangement.spacedBy(2.dp)
+                        horizontalArrangement = Arrangement.spacedBy(8.dp)
                     ) {
-                        Text(
-                            text = "‹",
-                            color = BiteCoachColors.TextMuted,
-                            fontSize = 11.sp,
-                            fontWeight = FontWeight.Bold
-                        )
-                        Text(
-                            text = stringResource(Res.string.feed_edit_portions_swipe_hint),
-                            color = BiteCoachColors.TextMuted,
-                            fontSize = 10.sp
-                        )
-                    }
-                }
-
-                Spacer(modifier = Modifier.width(8.dp))
-
-                Row(
-                    verticalAlignment = Alignment.CenterVertically,
-                    horizontalArrangement = Arrangement.spacedBy(8.dp)
-                ) {
-                    Surface(
-                        modifier = Modifier
-                            .size(30.dp)
-                            .clip(CircleShape)
-                            .clickable { onStepGrams(-25) },
-                        shape = CircleShape,
-                        color = BiteCoachColors.SurfaceWhite,
-                        shadowElevation = 1.dp
-                    ) {
-                        Box(contentAlignment = Alignment.Center) {
-                            Icon(
-                                imageVector = BiteCoachIcons.Remove,
-                                contentDescription = stringResource(Res.string.cd_decrease_metric, item.name),
-                                tint = BiteCoachColors.TextPrimary,
-                                modifier = Modifier.size(14.dp)
-                            )
-                        }
-                    }
-
-                    Surface(
-                        modifier = Modifier
-                            .width(62.dp)
-                            .height(36.dp),
-                        shape = RoundedCornerShape(8.dp),
-                        color = BiteCoachColors.SurfaceWhite,
-                        border = BorderStroke(1.dp, BiteCoachColors.BorderSlate)
-                    ) {
-                        Box(
-                            contentAlignment = Alignment.Center,
+                        Surface(
                             modifier = Modifier
-                                .fillMaxSize()
-                                .padding(horizontal = 4.dp)
+                                .size(30.dp)
+                                .clip(CircleShape)
+                                .clickable { onStepGrams(-25) },
+                            shape = CircleShape,
+                            color = BiteCoachColors.SurfaceWhite,
+                            shadowElevation = 1.dp
                         ) {
-                            BasicTextField(
-                                value = item.gramsInput,
-                                onValueChange = onGramsChanged,
-                                singleLine = true,
-                                keyboardOptions = KeyboardOptions(keyboardType = KeyboardType.Number),
-                                textStyle = TextStyle(
-                                    color = BiteCoachColors.TextPrimary,
-                                    fontSize = 14.sp,
-                                    fontWeight = FontWeight.Bold,
-                                    textAlign = TextAlign.Center
-                                ),
-                                cursorBrush = SolidColor(StitchDarkEmerald),
-                                modifier = Modifier.fillMaxWidth()
-                            )
+                            Box(contentAlignment = Alignment.Center) {
+                                Icon(
+                                    imageVector = BiteCoachIcons.Remove,
+                                    contentDescription = stringResource(Res.string.cd_decrease_metric, item.name),
+                                    tint = BiteCoachColors.TextPrimary,
+                                    modifier = Modifier.size(14.dp)
+                                )
+                            }
                         }
-                    }
 
-                    Surface(
-                        modifier = Modifier
-                            .size(30.dp)
-                            .clip(CircleShape)
-                            .clickable { onStepGrams(25) },
-                        shape = CircleShape,
-                        color = BiteCoachColors.SurfaceWhite,
-                        shadowElevation = 1.dp
-                    ) {
-                        Box(contentAlignment = Alignment.Center) {
-                            Icon(
-                                imageVector = BiteCoachIcons.Add,
-                                contentDescription = stringResource(Res.string.cd_increase_metric, item.name),
-                                tint = BiteCoachColors.TextPrimary,
-                                modifier = Modifier.size(14.dp)
-                            )
+                        Surface(
+                            modifier = Modifier
+                                .width(62.dp)
+                                .height(36.dp),
+                            shape = RoundedCornerShape(8.dp),
+                            color = BiteCoachColors.SurfaceWhite,
+                            border = BorderStroke(1.dp, BiteCoachColors.BorderSlate)
+                        ) {
+                            Box(
+                                contentAlignment = Alignment.Center,
+                                modifier = Modifier
+                                    .fillMaxSize()
+                                    .padding(horizontal = 4.dp)
+                            ) {
+                                BasicTextField(
+                                    value = item.gramsInput,
+                                    onValueChange = onGramsChanged,
+                                    singleLine = true,
+                                    keyboardOptions = KeyboardOptions(keyboardType = KeyboardType.Number),
+                                    textStyle = TextStyle(
+                                        color = BiteCoachColors.TextPrimary,
+                                        fontSize = 14.sp,
+                                        fontWeight = FontWeight.Bold,
+                                        textAlign = TextAlign.Center
+                                    ),
+                                    cursorBrush = SolidColor(StitchDarkEmerald),
+                                    modifier = Modifier.fillMaxWidth()
+                                )
+                            }
+                        }
+
+                        Surface(
+                            modifier = Modifier
+                                .size(30.dp)
+                                .clip(CircleShape)
+                                .clickable { onStepGrams(25) },
+                            shape = CircleShape,
+                            color = BiteCoachColors.SurfaceWhite,
+                            shadowElevation = 1.dp
+                        ) {
+                            Box(contentAlignment = Alignment.Center) {
+                                Icon(
+                                    imageVector = BiteCoachIcons.Add,
+                                    contentDescription = stringResource(Res.string.cd_increase_metric, item.name),
+                                    tint = BiteCoachColors.TextPrimary,
+                                    modifier = Modifier.size(14.dp)
+                                )
+                            }
                         }
                     }
                 }

@@ -248,13 +248,16 @@ public class MealRepositoryImpl(
     }
 
     override suspend fun deleteMeal(clientId: String): Result<Unit> {
-        val meal = localDataSource.getMealByClientId(clientId)
-        localDataSource.deleteMeal(clientId)
-        val serverId = meal?.serverId
-        if (serverId != null) {
-            remoteDataSource.deleteMeal(serverId)
+        val mealMutex = syncMutexFor(clientId)
+        return mealMutex.withLock {
+            val meal = localDataSource.getMealByClientId(clientId)
+            localDataSource.deleteMeal(clientId)
+            val serverId = meal?.serverId
+            if (serverId != null) {
+                remoteDataSource.deleteMeal(serverId)
+            }
+            Result.success(Unit)
         }
-        return Result.success(Unit)
     }
 
     override suspend fun updateMealNote(clientId: String, note: String?): Result<Meal> {

@@ -363,16 +363,24 @@ public class FeedViewModel(
         val remaining = meal.items.filter { it.id !in nextDeleted }
         if (remaining.isEmpty()) {
             viewModelScope.launch {
-                deleteMealUseCase?.invoke(meal.clientId, isReadOnly = mode.isReadOnly)
-                transient.update {
-                    it.copy(
-                        editSheetMeal = null,
-                        editSheetBaselineItems = emptyMap(),
-                        editSheetDraftInputs = emptyMap(),
-                        editSheetDeletedItemIds = emptySet(),
-                        isSavingEditPortions = false
-                    )
-                }
+                val deleteResult = deleteMealUseCase?.invoke(meal.clientId, isReadOnly = mode.isReadOnly)
+                    ?: Result.success(Unit)
+                deleteResult.fold(
+                    onSuccess = {
+                        transient.update {
+                            it.copy(
+                                editSheetMeal = null,
+                                editSheetBaselineItems = emptyMap(),
+                                editSheetDraftInputs = emptyMap(),
+                                editSheetDeletedItemIds = emptySet(),
+                                isSavingEditPortions = false
+                            )
+                        }
+                    },
+                    onFailure = { err ->
+                        _effects.trySend(FeedEffect.ShowSnackbar(err.message ?: "Failed to delete meal."))
+                    }
+                )
             }
         } else {
             transient.update {
@@ -412,16 +420,24 @@ public class FeedViewModel(
         val remainingItems = meal.items.filter { it.id !in state.editSheetDeletedItemIds }
         if (remainingItems.isEmpty()) {
             viewModelScope.launch {
-                deleteMealUseCase?.invoke(meal.clientId, isReadOnly = mode.isReadOnly)
-                transient.update {
-                    it.copy(
-                        editSheetMeal = null,
-                        editSheetBaselineItems = emptyMap(),
-                        editSheetDraftInputs = emptyMap(),
-                        editSheetDeletedItemIds = emptySet(),
-                        isSavingEditPortions = false
-                    )
-                }
+                val deleteResult = deleteMealUseCase?.invoke(meal.clientId, isReadOnly = mode.isReadOnly)
+                    ?: Result.success(Unit)
+                deleteResult.fold(
+                    onSuccess = {
+                        transient.update {
+                            it.copy(
+                                editSheetMeal = null,
+                                editSheetBaselineItems = emptyMap(),
+                                editSheetDraftInputs = emptyMap(),
+                                editSheetDeletedItemIds = emptySet(),
+                                isSavingEditPortions = false
+                            )
+                        }
+                    },
+                    onFailure = { err ->
+                        _effects.trySend(FeedEffect.ShowSnackbar(err.message ?: "Failed to delete meal."))
+                    }
+                )
             }
             return
         }
