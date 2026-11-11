@@ -11,6 +11,7 @@ import com.ofekpintok.bitecoach.core.model.MealSlot
 import com.ofekpintok.bitecoach.feature.feed.domain.ActiveParseSession
 import com.ofekpintok.bitecoach.feature.feed.domain.AddMealNoteUseCase
 import com.ofekpintok.bitecoach.feature.feed.domain.AddWaterGlassUseCase
+import com.ofekpintok.bitecoach.feature.feed.domain.DeleteMealUseCase
 import com.ofekpintok.bitecoach.feature.feed.domain.GroupMealsBySlotUseCase
 import com.ofekpintok.bitecoach.feature.feed.domain.LocalDateUtils
 import com.ofekpintok.bitecoach.feature.feed.domain.Meal
@@ -56,6 +57,7 @@ public class FeedViewModel(
     private val clockProvider: ClockProvider,
     private val timeZoneProvider: TimeZoneProvider,
     private val currentDateProvider: CurrentDateProvider = DefaultCurrentDateProvider(clockProvider, timeZoneProvider),
+    private val deleteMealUseCase: DeleteMealUseCase? = null,
     dateIso: String? = null
 ) : ViewModel() {
 
@@ -65,6 +67,7 @@ public class FeedViewModel(
         val editSheetMeal: Meal? = null,
         val editSheetBaselineItems: Map<String, MealItem> = emptyMap(),
         val editSheetDraftInputs: Map<String, String> = emptyMap(),
+        val editSheetDeletedItemIds: Set<String> = emptySet(),
         val isSavingEditPortions: Boolean = false,
         val noteSheet: AddNoteSheetUiState? = null
     )
@@ -147,6 +150,7 @@ public class FeedViewModel(
                         meal = meal,
                         baselineItemsById = t.editSheetBaselineItems,
                         draftInputs = t.editSheetDraftInputs,
+                        deletedItemIds = t.editSheetDeletedItemIds,
                         isSaving = t.isSavingEditPortions
                     )
                 }
@@ -228,6 +232,7 @@ public class FeedViewModel(
             is FeedAction.OpenEditPortions -> handleOpenEditPortions(action.mealClientId)
             is FeedAction.UpdatePortionGrams -> handleUpdatePortionGrams(action.itemId, action.gramsText)
             is FeedAction.StepPortionGrams -> handleStepPortionGrams(action.itemId, action.deltaGrams)
+            is FeedAction.DeletePortionItem -> handleDeletePortionItem(action.itemId)
             FeedAction.SaveEditedPortions -> handleSaveEditedPortions()
             FeedAction.DismissEditPortions -> {
                 transient.update {
@@ -235,6 +240,7 @@ public class FeedViewModel(
                         editSheetMeal = null,
                         editSheetBaselineItems = emptyMap(),
                         editSheetDraftInputs = emptyMap(),
+                        editSheetDeletedItemIds = emptySet(),
                         isSavingEditPortions = false
                     )
                 }
@@ -343,8 +349,35 @@ public class FeedViewModel(
                 editSheetMeal = meal,
                 editSheetBaselineItems = baselineItems,
                 editSheetDraftInputs = initialInputs,
+                editSheetDeletedItemIds = emptySet(),
                 isSavingEditPortions = false
             )
+        }
+    }
+
+    private fun handleDeletePortionItem(itemId: String) {
+        if (mode.isReadOnly) return
+        val state = transient.value
+        val meal = state.editSheetMeal ?: return
+        val nextDeleted = state.editSheetDeletedItemIds + itemId
+        val remaining = meal.items.filter { it.id !in nextDeleted }
+        if (remaining.isEmpty()) {
+            viewModelScope.launch {
+                deleteMealUseCase?.invoke(meal.clientId, isReadOnly = mode.isReadOnly)
+                transient.update {
+                    it.copy(
+                        editSheetMeal = null,
+                        editSheetBaselineItems = emptyMap(),
+                        editSheetDraftInputs = emptyMap(),
+                        editSheetDeletedItemIds = emptySet(),
+                        isSavingEditPortions = false
+                    )
+                }
+            }
+        } else {
+            transient.update {
+                it.copy(editSheetDeletedItemIds = nextDeleted)
+            }
         }
     }
 
@@ -376,8 +409,25 @@ public class FeedViewModel(
         if (mode.isReadOnly) return
         val state = transient.value
         val meal = state.editSheetMeal ?: return
+        val remainingItems = meal.items.filter { it.id !in state.editSheetDeletedItemIds }
+        if (remainingItems.isEmpty()) {
+            viewModelScope.launch {
+                deleteMealUseCase?.invoke(meal.clientId, isReadOnly = mode.isReadOnly)
+                transient.update {
+                    it.copy(
+                        editSheetMeal = null,
+                        editSheetBaselineItems = emptyMap(),
+                        editSheetDraftInputs = emptyMap(),
+                        editSheetDeletedItemIds = emptySet(),
+                        isSavingEditPortions = false
+                    )
+                }
+            }
+            return
+        }
+
         val gramsByItemId = mutableMapOf<String, Int>()
-        for (item in meal.items) {
+        for (item in remainingItems) {
             val parsed = state.editSheetDraftInputs[item.id]?.toIntOrNull()
             if (parsed == null || parsed <= 0) {
                 return
@@ -391,6 +441,7 @@ public class FeedViewModel(
                 clientId = meal.clientId,
                 gramsByItemId = gramsByItemId,
                 baselineItemsById = state.editSheetBaselineItems,
+                deletedItemIds = state.editSheetDeletedItemIds,
                 isReadOnly = mode.isReadOnly
             ).fold(
                 onSuccess = {
@@ -399,6 +450,7 @@ public class FeedViewModel(
                             editSheetMeal = null,
                             editSheetBaselineItems = emptyMap(),
                             editSheetDraftInputs = emptyMap(),
+                            editSheetDeletedItemIds = emptySet(),
                             isSavingEditPortions = false
                         )
                     }
@@ -475,10 +527,12 @@ public class FeedViewModel(
         meal: Meal,
         baselineItemsById: Map<String, MealItem>,
         draftInputs: Map<String, String>,
+        deletedItemIds: Set<String>,
         isSaving: Boolean
     ): EditPortionsSheetUiState {
         var allValid = true
-        val itemUis = meal.items.map { item ->
+        val remainingItems = meal.items.filter { it.id !in deletedItemIds }
+        val itemUis = remainingItems.map { item ->
             val rawInput = draftInputs[item.id] ?: item.grams.toString()
             val parsedGrams = rawInput.toIntOrNull()
             if (parsedGrams == null || parsedGrams <= 0) {

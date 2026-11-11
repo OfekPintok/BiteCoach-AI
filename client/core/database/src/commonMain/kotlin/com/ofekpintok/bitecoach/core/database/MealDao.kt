@@ -18,6 +18,7 @@ public interface MealDao {
         maxRevisionByClientId: Map<String, Long> = emptyMap()
     )
     public suspend fun upsertAll(meals: List<MealEntity>)
+    public suspend fun deleteMeal(clientId: String)
     public suspend fun clearAll()
 
     public fun observeWaterIntakeMap(): Flow<Map<String, Int>>
@@ -100,6 +101,12 @@ public class InMemoryMealDao(
                 meals.forEach { updated[it.clientId] = it }
                 updated
             }
+        }
+    }
+
+    override suspend fun deleteMeal(clientId: String) {
+        mutex.withLock {
+            state.update { it - clientId }
         }
     }
 

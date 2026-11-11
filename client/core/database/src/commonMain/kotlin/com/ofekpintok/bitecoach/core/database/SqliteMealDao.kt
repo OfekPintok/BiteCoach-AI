@@ -99,6 +99,19 @@ public class SqliteMealDao(
         }
     }
 
+    override suspend fun deleteMeal(clientId: String) {
+        mutex.withLock {
+            val conn = getOrCreateConnection()
+            conn.inTransaction {
+                conn.useStatement("DELETE FROM meals WHERE client_id = ?") { stmt ->
+                    stmt.bindText(1, clientId)
+                    stmt.step()
+                }
+            }
+            mealsVersion.update { it + 1L }
+        }
+    }
+
     override suspend fun clearAll() {
         mutex.withLock {
             val conn = getOrCreateConnection()

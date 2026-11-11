@@ -1,0 +1,127 @@
+package com.ofekpintok.bitecoach.feature.settings.data
+
+import com.ofekpintok.bitecoach.core.datastore.InMemoryPreferencesStore
+import com.ofekpintok.bitecoach.feature.settings.api.QuietHours
+import io.ktor.client.HttpClient
+import io.ktor.client.engine.mock.MockEngine
+import io.ktor.client.engine.mock.respond
+import io.ktor.client.engine.mock.toByteArray
+import io.ktor.client.plugins.contentnegotiation.ContentNegotiation
+import io.ktor.http.ContentType
+import io.ktor.http.HttpHeaders
+import io.ktor.http.HttpMethod
+import io.ktor.http.HttpStatusCode
+import io.ktor.http.headersOf
+import io.ktor.serialization.kotlinx.json.json
+import kotlinx.coroutines.flow.first
+import kotlinx.coroutines.test.runTest
+import kotlinx.serialization.json.Json
+import kotlin.test.Test
+import kotlin.test.assertEquals
+import kotlin.test.assertFalse
+import kotlin.test.assertTrue
+
+class SettingsRepositoryImplTest {
+
+    private fun createClient(
+        statusCode: HttpStatusCode = HttpStatusCode.OK,
+        onCall: (String) -> Unit = {}
+    ): HttpClient = HttpClient(MockEngine) {
+        install(ContentNegotiation) {
+            json(Json { ignoreUnknownKeys = true })
+        }
+        engine {
+            addHandler { request ->
+                assertEquals(HttpMethod.Patch, request.method)
+                assertEquals("/api/v1/users/settings", request.url.encodedPath)
+                val body = request.body.toByteArray().decodeToString()
+                onCall(body)
+                respond(
+                    content = """{"status":"ok"}""",
+                    status = statusCode,
+                    headers = headersOf(HttpHeaders.ContentType, ContentType.Application.Json.toString())
+                )
+            }
+        }
+    }
+
+    @Test
+    fun `observeNotificationPreferences returns default preferences when empty`() = runTest {
+        val store = InMemoryPreferencesStore()
+        val local = SettingsLocalDataSource(store)
+        val remote = SettingsRemoteDataSource(createClient())
+        val repository = SettingsRepositoryImpl(local, remote)
+
+        val prefs = repository.observeNotificationPreferences().first()
+
+        assertTrue(prefs.skippedMealsEnabled)
+        assertTrue(prefs.hydrationAlertsEnabled)
+        assertEquals(QuietHours.DEFAULT_START_TIME, prefs.quietHours.startTime)
+        assertEquals(QuietHours.DEFAULT_END_TIME, prefs.quietHours.endTime)
+    }
+
+    @Test
+    fun `setSkippedMealsEnabled updates local store and syncs with backend`() = runTest {
+        val store = InMemoryPreferencesStore()
+        val local = SettingsLocalDataSource(store)
+        var capturedPayload: String? = null
+        val remote = SettingsRemoteDataSource(createClient { capturedPayload = it })
+        val repository = SettingsRepositoryImpl(local, remote)
+
+        val result = repository.setSkippedMealsEnabled(false)
+
+        assertTrue(result.isSuccess)
+        val updated = repository.observeNotificationPreferences().first()
+        assertFalse(updated.skippedMealsEnabled)
+        assertTrue(updated.hydrationAlertsEnabled)
+        assertTrue(capturedPayload?.contains("\"skippedMealsEnabled\":false") == true)
+    }
+
+    @Test
+    fun `setHydrationAlertsEnabled updates local store and syncs with backend`() = runTest {
+        val store = InMemoryPreferencesStore()
+        val local = SettingsLocalDataSource(store)
+        var capturedPayload: String? = null
+        val remote = SettingsRemoteDataSource(createClient { capturedPayload = it })
+        val repository = SettingsRepositoryImpl(local, remote)
+
+        val result = repository.setHydrationAlertsEnabled(false)
+
+        assertTrue(result.isSuccess)
+        val updated = repository.observeNotificationPreferences().first()
+        assertFalse(updated.hydrationAlertsEnabled)
+        assertTrue(capturedPayload?.contains("\"hydrationAlertsEnabled\":false") == true)
+    }
+
+    @Test
+    fun `setQuietHours updates local store and syncs with backend`() = runTest {
+        val store = InMemoryPreferencesStore()
+        val local = SettingsLocalDataSource(store)
+        var capturedPayload: String? = null
+        val remote = SettingsRemoteDataSource(createClient { capturedPayload = it })
+        val repository = SettingsRepositoryImpl(local, remote)
+
+        val newQuietHours = QuietHours(startTime = "23:00", endTime = "07:00")
+        val result = repository.setQuietHours(newQuietHours)
+
+        assertTrue(result.isSuccess)
+        val updated = repository.observeNotificationPreferences().first()
+        val payload = kotlin.test.assertNotNull(capturedPayload)
+        assertTrue(payload.contains("\"startTime\":\"23:00\""))
+        assertTrue(payload.contains("\"endTime\":\"07:00\""))
+    }
+
+    @Test
+    fun `setSkippedMealsEnabled preserves local update when backend sync fails`() = runTest {
+        val store = InMemoryPreferencesStore()
+        val local = SettingsLocalDataSource(store)
+        val remote = SettingsRemoteDataSource(createClient(HttpStatusCode.InternalServerError))
+        val repository = SettingsRepositoryImpl(local, remote)
+
+        val result = repository.setSkippedMealsEnabled(false)
+
+        assertTrue(result.isSuccess)
+        val updated = repository.observeNotificationPreferences().first()
+        assertFalse(updated.skippedMealsEnabled)
+    }
+}

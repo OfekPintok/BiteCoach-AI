@@ -3,6 +3,7 @@ package com.ofekpintok.bitecoach.feature.feed.presentation.di
 import com.ofekpintok.bitecoach.feature.feed.api.MealLogger
 import com.ofekpintok.bitecoach.feature.feed.domain.AddMealNoteUseCase
 import com.ofekpintok.bitecoach.feature.feed.domain.AddWaterGlassUseCase
+import com.ofekpintok.bitecoach.feature.feed.domain.DeleteMealUseCase
 import com.ofekpintok.bitecoach.feature.feed.domain.GroupMealsBySlotUseCase
 import com.ofekpintok.bitecoach.feature.feed.domain.MealLoggerImpl
 import com.ofekpintok.bitecoach.feature.feed.domain.ObserveDailyLogUseCase
@@ -24,6 +25,7 @@ public val feedPresentationModule: Module = module {
     single { ParseAndLogMealUseCase(get(), get(), get(), get()) }
     factory { RescaleMealItemUseCase() }
     factory { UpdateMealPortionsUseCase(get(), get()) }
+    factory { DeleteMealUseCase(get()) }
     factory { AddMealNoteUseCase(get()) }
     factory { AddWaterGlassUseCase(get(), get(), get()) }
     factory { RetrySyncUseCase(get()) }
@@ -45,6 +47,7 @@ public val feedPresentationModule: Module = module {
             clockProvider = get(),
             timeZoneProvider = get(),
             currentDateProvider = get(),
+            deleteMealUseCase = get(),
             dateIso = params.getOrNull()
         )
     }

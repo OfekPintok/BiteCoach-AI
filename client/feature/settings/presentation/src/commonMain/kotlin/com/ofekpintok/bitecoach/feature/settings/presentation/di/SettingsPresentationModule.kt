@@ -1,0 +1,30 @@
+package com.ofekpintok.bitecoach.feature.settings.presentation.di
+
+import com.ofekpintok.bitecoach.feature.settings.domain.DefaultMockNotificationTrigger
+import com.ofekpintok.bitecoach.feature.settings.domain.MockNotificationTrigger
+import com.ofekpintok.bitecoach.feature.settings.domain.QuietHoursEvaluator
+import com.ofekpintok.bitecoach.feature.settings.presentation.SettingsViewModel
+import org.koin.core.module.Module
+import org.koin.core.module.dsl.viewModel
+import org.koin.dsl.module
+
+public val settingsPresentationModule: Module = module {
+    single { QuietHoursEvaluator() }
+    single<MockNotificationTrigger> {
+        DefaultMockNotificationTrigger(
+            settingsRepository = get(),
+            notificationNotifier = get(),
+            quietHoursEvaluator = get(),
+            clockProvider = get(),
+            timeZoneProvider = get()
+        )
+    }
+    viewModel {
+        SettingsViewModel(
+            settingsRepository = get(),
+            mockNotificationTrigger = get(),
+            quietHoursEvaluator = get(),
+            dispatcherProvider = get()
+        )
+    }
+}

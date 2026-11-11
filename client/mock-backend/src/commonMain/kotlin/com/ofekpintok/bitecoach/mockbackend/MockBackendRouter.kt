@@ -502,6 +502,18 @@ public class MockBackendRouter(
                 status = HttpStatusCode.OK
             )
         }
+
+        registerPrefix(HttpMethod.Delete, "/meals/") { request ->
+            val bucket = bucketFor(request)
+            val normalizedPath = normalizePath(request.url.encodedPath)
+            val serverId = normalizedPath.removePrefix("/meals/").trim()
+            bucket.mealsByServerId.remove(serverId)
+            bucket.serverIdByClientId.entries.removeAll { it.value == serverId }
+            respondJson(
+                content = """{"status":"deleted"}""",
+                status = HttpStatusCode.OK
+            )
+        }
     }
 
     private fun registerDefaultAuthRoutes() {
@@ -651,6 +663,33 @@ public class MockBackendRouter(
                 }
             }
             respondJson(updatedJsonString, HttpStatusCode.OK)
+        }
+        register(HttpMethod.Patch, "/users/settings") { request ->
+            val userId = resolveUserId(request)
+            val bodyText = request.body.toByteArray().decodeToString()
+            val payload = Json.parseToJsonElement(bodyText).jsonObject
+            val baseJson = accountsById[userId]?.userJson ?: currentUserJson
+            val existing = Json.parseToJsonElement(baseJson).jsonObject
+            val existingSettings = existing["settings"]?.jsonObject ?: JsonObject(emptyMap())
+            val updatedSettings = buildJsonObject {
+                existingSettings.forEach { (k, v) -> put(k, v) }
+                payload.forEach { (k, v) -> put(k, v) }
+            }
+            val updatedUser = buildJsonObject {
+                existing.forEach { (k, v) -> put(k, v) }
+                put("settings", updatedSettings)
+            }
+            val updatedJsonString = updatedUser.toString()
+            currentUserJson = updatedJsonString
+            val email = updatedUser["email"]?.jsonPrimitive?.content?.lowercase()
+            if (email != null) {
+                accountsByEmail[email]?.let { acc ->
+                    val updatedAcc = acc.copy(userJson = updatedJsonString)
+                    accountsByEmail[email] = updatedAcc
+                    accountsById[acc.id] = updatedAcc
+                }
+            }
+            respondJson(updatedSettings.toString(), HttpStatusCode.OK)
         }
     }
 

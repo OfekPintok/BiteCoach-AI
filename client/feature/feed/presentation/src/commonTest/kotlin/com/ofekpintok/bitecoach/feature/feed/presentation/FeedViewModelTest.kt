@@ -18,6 +18,7 @@ import com.ofekpintok.bitecoach.core.model.MealSlot
 import com.ofekpintok.bitecoach.feature.feed.domain.AddMealNoteUseCase
 import com.ofekpintok.bitecoach.feature.feed.domain.AddWaterGlassUseCase
 import com.ofekpintok.bitecoach.feature.feed.domain.DailyLog
+import com.ofekpintok.bitecoach.feature.feed.domain.DeleteMealUseCase
 import com.ofekpintok.bitecoach.feature.feed.domain.GroupMealsBySlotUseCase
 import com.ofekpintok.bitecoach.feature.feed.domain.HydrationRepository
 import com.ofekpintok.bitecoach.feature.feed.domain.LocalDateUtils
@@ -374,6 +375,158 @@ class FeedViewModelTest {
     }
 
     @Test
+    fun `DeletePortionItem removes item from edit sheet`() = runTest {
+        val env = TestEnv()
+        val seededMeal = Meal(
+            clientId = "meal_multi",
+            serverId = "srv_multi",
+            timestampEpochMillis = todayEpochMillis,
+            rawInput = "apple and orange",
+            openingText = "Logged!",
+            items = listOf(
+                MealItem(
+                    id = "item_1",
+                    name = "Apple",
+                    emoji = "🍎",
+                    portionDescription = "1 medium",
+                    grams = 100,
+                    macros = MacroNutrients(50, 0.5, 12.0, 0.2, 0)
+                ),
+                MealItem(
+                    id = "item_2",
+                    name = "Orange",
+                    emoji = "🍊",
+                    portionDescription = "1 medium",
+                    grams = 100,
+                    macros = MacroNutrients(40, 1.0, 9.0, 0.1, 0)
+                )
+            ),
+            totals = MacroNutrients(90, 1.5, 21.0, 0.3, 0),
+            coachTip = "Fruit energy",
+            syncStatus = SyncStatus.SYNCED
+        )
+        env.repo.saveOptimisticMeal(seededMeal)
+        val vm = env.createViewModel()
+
+        vm.uiState.test {
+            awaitItem()
+            awaitItem()
+            vm.onAction(FeedAction.OpenEditPortions("meal_multi"))
+            val sheetOpen = awaitItem()
+            assertEquals(2, sheetOpen.editSheet?.items?.size)
+
+            vm.onAction(FeedAction.DeletePortionItem("item_2"))
+            val afterDelete = awaitItem()
+            assertEquals(1, afterDelete.editSheet?.items?.size)
+            assertEquals("item_1", afterDelete.editSheet?.items?.first()?.id)
+            cancelAndIgnoreRemainingEvents()
+        }
+    }
+
+    @Test
+    fun `DeletePortionItem on last item deletes meal and closes dialog`() = runTest {
+        val env = TestEnv()
+        val seededMeal = Meal(
+            clientId = "meal_single",
+            serverId = "srv_single",
+            timestampEpochMillis = todayEpochMillis,
+            rawInput = "1 apple",
+            openingText = "Logged!",
+            items = listOf(
+                MealItem(
+                    id = "item_1",
+                    name = "Apple",
+                    emoji = "🍎",
+                    portionDescription = "1 medium",
+                    grams = 100,
+                    macros = MacroNutrients(50, 0.5, 12.0, 0.2, 0)
+                )
+            ),
+            totals = MacroNutrients(50, 0.5, 12.0, 0.2, 0),
+            coachTip = "Fruit energy",
+            syncStatus = SyncStatus.SYNCED
+        )
+        env.repo.saveOptimisticMeal(seededMeal)
+        val vm = env.createViewModel()
+
+        vm.uiState.test {
+            awaitItem()
+            awaitItem()
+            vm.onAction(FeedAction.OpenEditPortions("meal_single"))
+            val sheetOpen = awaitItem()
+            assertEquals(1, sheetOpen.editSheet?.items?.size)
+
+            vm.onAction(FeedAction.DeletePortionItem("item_1"))
+            advanceUntilIdle()
+
+            val afterDelete = expectMostRecentItem()
+            assertNull(afterDelete.editSheet)
+            assertNull(env.repo.getMealByClientId("meal_single"))
+            cancelAndIgnoreRemainingEvents()
+        }
+    }
+
+    @Test
+    fun `SaveEditedPortions after deleting item persists only remaining item and rescaled totals`() = runTest {
+        val env = TestEnv()
+        val seededMeal = Meal(
+            clientId = "meal_pair",
+            serverId = "srv_pair",
+            timestampEpochMillis = todayEpochMillis,
+            rawInput = "apple and orange",
+            openingText = "Logged!",
+            items = listOf(
+                MealItem(
+                    id = "item_1",
+                    name = "Apple",
+                    emoji = "🍎",
+                    portionDescription = "1 medium",
+                    grams = 100,
+                    macros = MacroNutrients(50, 0.5, 12.0, 0.2, 0)
+                ),
+                MealItem(
+                    id = "item_2",
+                    name = "Orange",
+                    emoji = "🍊",
+                    portionDescription = "1 medium",
+                    grams = 100,
+                    macros = MacroNutrients(40, 1.0, 9.0, 0.1, 0)
+                )
+            ),
+            totals = MacroNutrients(90, 1.5, 21.0, 0.3, 0),
+            coachTip = "Fruit energy",
+            syncStatus = SyncStatus.SYNCED
+        )
+        env.repo.saveOptimisticMeal(seededMeal)
+        val vm = env.createViewModel()
+
+        vm.uiState.test {
+            awaitItem()
+            awaitItem()
+            vm.onAction(FeedAction.OpenEditPortions("meal_pair"))
+            val sheetOpen = awaitItem()
+            assertEquals(2, sheetOpen.editSheet?.items?.size)
+
+            vm.onAction(FeedAction.DeletePortionItem("item_2"))
+            val afterDelete = awaitItem()
+            assertEquals(1, afterDelete.editSheet?.items?.size)
+            assertEquals(50, afterDelete.editSheet?.previewTotals?.calories)
+
+            vm.onAction(FeedAction.SaveEditedPortions)
+            advanceUntilIdle()
+
+            val afterSave = expectMostRecentItem()
+            assertNull(afterSave.editSheet)
+            val updated = env.repo.getMealByClientId("meal_pair")
+            assertNotNull(updated)
+            assertEquals(1, updated.items.size)
+            assertEquals("item_1", updated.items.first().id)
+            assertEquals(50, updated.totals.calories)
+            cancelAndIgnoreRemainingEvents()
+        }
+    }
+
+    @Test
     fun `AddWaterGlass increments hydration segment and adds WaterItem to meal slot without calling parser`() = runTest {
         val env = TestEnv()
         val vm = env.createViewModel()
@@ -545,6 +698,7 @@ class FeedViewModelTest {
                 clockProvider = clock,
                 timeZoneProvider = tzProvider,
                 currentDateProvider = dateProvider,
+                deleteMealUseCase = DeleteMealUseCase(repo),
                 dateIso = dateIso
             )
         }
@@ -622,6 +776,11 @@ class FeedViewModelTest {
             )
             state.update { it + (clientId to updated) }
             return Result.success(updated)
+        }
+
+        override suspend fun deleteMeal(clientId: String): Result<Unit> {
+            state.update { it - clientId }
+            return Result.success(Unit)
         }
 
         override suspend fun updateMealNote(clientId: String, note: String?): Result<Meal> {

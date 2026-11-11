@@ -312,6 +312,66 @@ class FeedDomainTest {
     }
 
     @Test
+    fun `UpdateMealPortionsUseCase with deletedItemIds filters out deleted items and recalculates totals`() = runTest {
+        val fakeRepo = FakeMealRepository(testTimeZone)
+        val initialMeal = Meal(
+            clientId = "meal_combo",
+            serverId = "srv_combo",
+            timestampEpochMillis = 1000L,
+            rawInput = "banana and yogurt",
+            openingText = "Logged",
+            items = listOf(
+                MealItem("item_1", "Banana", "🍌", "1 medium", 120, MacroNutrients(105, 1.3, 27.0, 0.4, 0)),
+                MealItem("item_2", "Greek Yogurt", "🥣", "1 cup", 200, MacroNutrients(130, 22.0, 6.0, 0.0, 0))
+            ),
+            totals = MacroNutrients(235, 23.3, 33.0, 0.4, 0),
+            coachTip = "Great snack",
+            syncStatus = SyncStatus.SYNCED
+        )
+        fakeRepo.saveOptimisticMeal(initialMeal)
+
+        val useCase = UpdateMealPortionsUseCase(fakeRepo)
+        val result = useCase(
+            clientId = "meal_combo",
+            gramsByItemId = mapOf("item_1" to 120),
+            deletedItemIds = setOf("item_2")
+        ).getOrThrow()
+
+        assertEquals(1, result.items.size)
+        assertEquals("item_1", result.items.first().id)
+        assertEquals(105, result.totals.calories)
+        assertEquals(1.3, result.totals.proteinGrams)
+    }
+
+    @Test
+    fun `UpdateMealPortionsUseCase deletes meal when all items are deleted`() = runTest {
+        val fakeRepo = FakeMealRepository(testTimeZone)
+        val initialMeal = Meal(
+            clientId = "meal_solo",
+            serverId = "srv_solo",
+            timestampEpochMillis = 1000L,
+            rawInput = "banana",
+            openingText = "Logged",
+            items = listOf(
+                MealItem("item_1", "Banana", "🍌", "1 medium", 120, MacroNutrients(105, 1.3, 27.0, 0.4, 0))
+            ),
+            totals = MacroNutrients(105, 1.3, 27.0, 0.4, 0),
+            coachTip = "Great snack",
+            syncStatus = SyncStatus.SYNCED
+        )
+        fakeRepo.saveOptimisticMeal(initialMeal)
+
+        val useCase = UpdateMealPortionsUseCase(fakeRepo)
+        useCase(
+            clientId = "meal_solo",
+            gramsByItemId = emptyMap(),
+            deletedItemIds = setOf("item_1")
+        ).getOrThrow()
+
+        assertNull(fakeRepo.getMealByClientId("meal_solo"))
+    }
+
+    @Test
     fun `read-only date refuses mutations across ParseAndLog UpdatePortions AddNote and AddWaterGlass`() = runTest {
         val fakeRepo = FakeMealRepository(testTimeZone)
         val fakeParser = FakeTestMealParser()
@@ -337,6 +397,10 @@ class FeedDomainTest {
 
         assertIs<AppException.ValidationException>(
             updatePortionsUseCase("m1", mapOf("i1" to 200), isReadOnly = true).exceptionOrNull()
+        )
+        val deleteMealUseCase = DeleteMealUseCase(fakeRepo)
+        assertIs<AppException.ValidationException>(
+            deleteMealUseCase("m1", isReadOnly = true).exceptionOrNull()
         )
         assertIs<AppException.ValidationException>(
             addNoteUseCase("m1", "new note", isReadOnly = true).exceptionOrNull()
@@ -748,6 +812,11 @@ class FeedDomainTest {
             )
             mealsState.update { it + (clientId to updated) }
             return Result.success(updated)
+        }
+
+        override suspend fun deleteMeal(clientId: String): Result<Unit> {
+            mealsState.update { it - clientId }
+            return Result.success(Unit)
         }
 
         override suspend fun updateMealNote(clientId: String, note: String?): Result<Meal> {

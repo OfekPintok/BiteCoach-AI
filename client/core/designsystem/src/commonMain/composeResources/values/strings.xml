@@ -191,6 +191,8 @@
     <string name="feed_edit_portions_subtitle">Adjust item weights in grams. Macros recalculate automatically.</string>
     <string name="feed_edit_portions_total_preview_format">Updated Total: %1$s kcal</string>
     <string name="feed_edit_portions_save">Save Portions</string>
+    <string name="feed_edit_portions_swipe_hint">Swipe left to delete</string>
+    <string name="feed_edit_portions_delete_item">Delete %1$s</string>
     <string name="feed_add_note_title">Meal Note</string>
     <string name="feed_add_note_placeholder">Add context (e.g. post-workout, dining out, how you felt)...</string>
     <string name="feed_add_note_counter_format">%1$d / %2$d</string>
@@ -271,5 +273,23 @@
     <string name="stats_badges_header">ACHIEVEMENTS</string>
     <string name="stats_badge_progress_format">%1$d/%2$d</string>
     <string name="stats_badge_unlocked_label">Unlocked</string>
+
+    <!-- Settings (Epic 7 Slice 1) -->
+    <string name="settings_title">Settings</string>
+    <string name="settings_section_proactive_coach">PROACTIVE COACH NOTIFICATIONS</string>
+    <string name="settings_skipped_meals_title">Skipped Meal Reminders</string>
+    <string name="settings_skipped_meals_subtitle">Nudge me if I haven\'t logged food for 4+ hours</string>
+    <string name="settings_hydration_alerts_title">Hydration Alerts</string>
+    <string name="settings_hydration_alerts_subtitle">Remind me when lagging behind my daily water goal</string>
+    <string name="settings_quiet_hours_title">Quiet Hours</string>
+    <string name="settings_quiet_hours_subtitle">Pause all proactive nudges</string>
+    <string name="settings_quiet_hours_format">%1$s – %2$s</string>
+    <string name="settings_quiet_hours_dialog_title">Set Quiet Hours</string>
+    <string name="settings_quiet_hours_start_label">Start time</string>
+    <string name="settings_quiet_hours_end_label">End time</string>
+    <string name="settings_save">Save</string>
+    <string name="settings_cancel">Cancel</string>
+    <string name="settings_test_nudge_skipped">Test Skipped Meal Nudge</string>
+    <string name="settings_test_nudge_hydration">Test Hydration Alert</string>
 </resources>
 

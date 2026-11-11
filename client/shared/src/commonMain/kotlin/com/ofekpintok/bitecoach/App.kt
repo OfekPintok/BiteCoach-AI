@@ -70,6 +70,7 @@ import com.ofekpintok.bitecoach.feature.feed.ui.FeedRoute
 import com.ofekpintok.bitecoach.feature.history.api.HistoryDrawerSlot
 import com.ofekpintok.bitecoach.feature.onboarding.ui.OnboardingRoute
 import com.ofekpintok.bitecoach.feature.profile.ui.ProfileRoute
+import com.ofekpintok.bitecoach.feature.settings.ui.SettingsRoute
 import com.ofekpintok.bitecoach.feature.stats.api.StatsTabSlot
 import com.ofekpintok.bitecoach.feature.stats.ui.StatsRoute
 import com.ofekpintok.bitecoach.feature.suggestions.api.QuickSuggestionsSlot
@@ -288,21 +289,10 @@ public fun App(
                                 statsTabSlot?.Content(Modifier.fillMaxSize()) ?: StatsRoute()
                             }
                             is SettingsKey -> {
-                                Box(
-                                    modifier = Modifier
-                                        .fillMaxSize()
-                                        .padding(16.dp),
-                                    contentAlignment = Alignment.Center
-                                ) {
-                                    BcCard(modifier = Modifier.fillMaxWidth()) {
-                                        Text(
-                                            text = stringResource(Res.string.history_drawer_settings),
-                                            color = BiteCoachColors.TextPrimary,
-                                            fontSize = 18.sp,
-                                            fontWeight = FontWeight.Bold
-                                        )
-                                    }
-                                }
+                                SettingsRoute(
+                                    onNavigateBack = { navigator.popBack() },
+                                    modifier = Modifier.fillMaxSize()
+                                )
                             }
                             else -> Unit
                         }

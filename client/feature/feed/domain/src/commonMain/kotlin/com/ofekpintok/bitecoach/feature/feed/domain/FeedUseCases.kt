@@ -332,6 +332,7 @@ public class UpdateMealPortionsUseCase(
         clientId: String,
         gramsByItemId: Map<String, Int>,
         baselineItemsById: Map<String, MealItem> = emptyMap(),
+        deletedItemIds: Set<String> = emptySet(),
         isReadOnly: Boolean = false
     ): Result<Meal> {
         if (isReadOnly) {
@@ -344,8 +345,15 @@ public class UpdateMealPortionsUseCase(
                 AppException.ValidationException("Meal not found: $clientId")
             )
 
+        val remainingItems = existing.items.filter { it.id !in deletedItemIds }
+        if (remainingItems.isEmpty()) {
+            return mealRepository.deleteMeal(clientId).map {
+                existing.copy(items = emptyList(), totals = MacroNutrients.ZERO)
+            }
+        }
+
         val updatedItems = mutableListOf<MealItem>()
-        for (item in existing.items) {
+        for (item in remainingItems) {
             val targetGrams = gramsByItemId[item.id] ?: item.grams
             val baseline = baselineItemsById[item.id] ?: item
             val rescaled = rescaleMealItemUseCase(
@@ -371,6 +379,22 @@ public class UpdateMealPortionsUseCase(
             updatedItems = updatedItems,
             updatedTotals = aggregated
         )
+    }
+}
+
+public class DeleteMealUseCase(
+    private val mealRepository: MealRepository
+) {
+    public suspend operator fun invoke(
+        clientId: String,
+        isReadOnly: Boolean = false
+    ): Result<Unit> {
+        if (isReadOnly) {
+            return Result.failure(
+                AppException.ValidationException("Cannot delete meals on a read-only date.")
+            )
+        }
+        return mealRepository.deleteMeal(clientId)
     }
 }
 

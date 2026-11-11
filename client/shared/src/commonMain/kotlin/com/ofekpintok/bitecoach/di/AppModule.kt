@@ -22,6 +22,8 @@ import com.ofekpintok.bitecoach.feature.onboarding.presentation.di.onboardingPre
 import com.ofekpintok.bitecoach.feature.profile.api.DailyGoalsProvider
 import com.ofekpintok.bitecoach.feature.profile.data.di.profileDataModule
 import com.ofekpintok.bitecoach.feature.profile.presentation.di.profilePresentationModule
+import com.ofekpintok.bitecoach.feature.settings.data.di.settingsDataModule
+import com.ofekpintok.bitecoach.feature.settings.presentation.di.settingsPresentationModule
 import com.ofekpintok.bitecoach.feature.stats.api.StatsCacheCleaner
 import com.ofekpintok.bitecoach.feature.stats.data.di.statsDataModule
 import com.ofekpintok.bitecoach.feature.stats.presentation.di.statsPresentationModule
@@ -81,6 +83,8 @@ public fun sharedCoreModules(
     statsDataModule,
     statsPresentationModule,
     statsUiModule,
+    settingsDataModule,
+    settingsPresentationModule,
     appStartModule,
 ) + extraModules
 

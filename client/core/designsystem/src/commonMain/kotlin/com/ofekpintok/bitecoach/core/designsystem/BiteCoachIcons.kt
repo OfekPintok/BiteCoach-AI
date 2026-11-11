@@ -1345,6 +1345,66 @@ public object BiteCoachIcons {
             }
         }.build()
     }
+
+    /**
+     * Material Symbol `delete` (24x24 viewport)
+     */
+    public val Delete: ImageVector by lazy {
+        ImageVector.Builder(
+            name = "Delete",
+            defaultWidth = 24.dp,
+            defaultHeight = 24.dp,
+            viewportWidth = 24f,
+            viewportHeight = 24f
+        ).apply {
+            path(fill = SolidColor(Color.Black)) {
+                moveTo(6f, 19f)
+                curveToRelative(0f, 1.1f, 0.9f, 2f, 2f, 2f)
+                horizontalLineToRelative(8f)
+                curveToRelative(1.1f, 0f, 2f, -0.9f, 2f, -2f)
+                verticalLineTo(7f)
+                horizontalLineTo(6f)
+                verticalLineToRelative(12f)
+                close()
+                moveTo(19f, 4f)
+                horizontalLineToRelative(-3.5f)
+                lineToRelative(-1f, -1f)
+                horizontalLineToRelative(-5f)
+                lineToRelative(-1f, 1f)
+                horizontalLineTo(5f)
+                verticalLineToRelative(2f)
+                horizontalLineToRelative(14f)
+                verticalLineTo(4f)
+                close()
+            }
+        }.build()
+    }
+
+    /**
+     * Material Symbol `bedtime` (24x24 viewport)
+     */
+    public val Bedtime: ImageVector by lazy {
+        ImageVector.Builder(
+            name = "Bedtime",
+            defaultWidth = 24.dp,
+            defaultHeight = 24.dp,
+            viewportWidth = 24f,
+            viewportHeight = 24f
+        ).apply {
+            path(fill = SolidColor(Color.Black)) {
+                moveTo(12.3f, 2f)
+                curveToRelative(0.43f, 0f, 0.85f, 0.03f, 1.28f, 0.08f)
+                curveToRelative(-1.88f, 1.81f, -3.08f, 4.36f, -3.08f, 7.2f)
+                curveToRelative(0f, 5.52f, 4.48f, 10f, 10f, 10f)
+                curveToRelative(0.98f, 0f, 1.93f, -0.15f, 2.82f, -0.42f)
+                curveToRelative(-1.62f, 2.89f, -4.73f, 4.84f, -8.32f, 4.84f)
+                curveTo(9.24f, 23.7f, 4.3f, 18.76f, 4.3f, 13f)
+                curveToRelative(0f, -5.35f, 4.19f, -9.76f, 9.5f, -10.92f)
+                curveToRelative(-0.5f, -0.05f, -1.01f, -0.08f, -1.5f, -0.08f)
+                close()
+            }
+        }.build()
+    }
 }
 
 

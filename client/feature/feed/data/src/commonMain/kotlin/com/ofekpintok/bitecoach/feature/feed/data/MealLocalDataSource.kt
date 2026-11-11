@@ -37,6 +37,10 @@ public class MealLocalDataSource(
         mealDao.upsertMeal(meal.toEntity(localRevision = localRevision))
     }
 
+    public suspend fun deleteMeal(clientId: String) {
+        mealDao.deleteMeal(clientId)
+    }
+
     public suspend fun updateLocalMealEdit(
         clientId: String,
         transform: (Meal) -> Meal

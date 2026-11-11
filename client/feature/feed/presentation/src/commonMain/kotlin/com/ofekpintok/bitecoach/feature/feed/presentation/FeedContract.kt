@@ -295,6 +295,7 @@ public sealed interface FeedAction {
     public data class OpenEditPortions(val mealClientId: String) : FeedAction
     public data class UpdatePortionGrams(val itemId: String, val gramsText: String) : FeedAction
     public data class StepPortionGrams(val itemId: String, val deltaGrams: Int) : FeedAction
+    public data class DeletePortionItem(val itemId: String) : FeedAction
     public data object SaveEditedPortions : FeedAction
     public data object DismissEditPortions : FeedAction
     public data class OpenAddNote(val mealClientId: String) : FeedAction

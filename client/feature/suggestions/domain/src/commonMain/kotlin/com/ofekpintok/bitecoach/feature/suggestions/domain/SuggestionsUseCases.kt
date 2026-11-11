@@ -37,7 +37,11 @@ public class ObserveQuickSuggestionsUseCase(
                 .filter { entry ->
                     entry.date == today && MealSlot.fromLocalTime(entry.localTime.hour) == currentSlot
                 }
-                .map { it.rawInput.trim().lowercase() }
+                .flatMap { entry ->
+                    entry.rawInput.lines().map { line ->
+                        line.trim().removePrefix("+").trim().lowercase()
+                    }
+                }
                 .filter { it.isNotEmpty() }
                 .toSet()
 
@@ -97,24 +101,32 @@ public class ObserveQuickSuggestionsUseCase(
         excludedNormalizedInputs: Set<String>
     ): List<QuickSuggestion> {
         val windowEntries = recentMeals.filter { entry ->
-            val normalized = entry.rawInput.trim().lowercase()
             entry.date < today &&
-                normalized.isNotEmpty() &&
-                normalized !in excludedNormalizedInputs &&
                 circularMinutesDistance(entry.localTime, nowTime) <= WINDOW_MINUTES
         }
 
-        return windowEntries
-            .groupBy { it.rawInput.trim().lowercase() }
+        val items = windowEntries.flatMap { entry ->
+            entry.rawInput.lines().mapNotNull { line ->
+                val cleanLine = line.trim().removePrefix("+").trim()
+                val normalized = cleanLine.lowercase()
+                if (normalized.isNotEmpty() && normalized !in excludedNormalizedInputs) {
+                    HabitSubItem(
+                        display = cleanLine.replaceFirstChar { if (it.isLowerCase()) it.titlecase() else it.toString() },
+                        normalizedKey = normalized,
+                        timestampEpochMillis = entry.timestampEpochMillis
+                    )
+                } else null
+            }
+        }
+
+        return items
+            .groupBy { it.normalizedKey }
             .map { (normalizedKey, group) ->
                 val mostRecent = group.maxBy { it.timestampEpochMillis }
-                val cleanDisplay = mostRecent.rawInput.trim().replaceFirstChar { ch ->
-                    if (ch.isLowerCase()) ch.titlecase() else ch.toString()
-                }
                 QuickSuggestion(
                     id = "habit_$normalizedKey",
-                    label = cleanDisplay,
-                    rawQuery = cleanDisplay,
+                    label = mostRecent.display,
+                    rawQuery = mostRecent.display,
                     actionType = SuggestionActionType.LOG_TEXT,
                     frequencyCount = group.size,
                     lastUsedEpochMillis = mostRecent.timestampEpochMillis
@@ -125,6 +137,12 @@ public class ObserveQuickSuggestionsUseCase(
                     .thenByDescending { it.lastUsedEpochMillis }
             )
     }
+
+    private data class HabitSubItem(
+        val display: String,
+        val normalizedKey: String,
+        val timestampEpochMillis: Long
+    )
 
     private fun isHydrationBehindSchedule(
         consumedWaterMl: Int,

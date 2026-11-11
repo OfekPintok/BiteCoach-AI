@@ -28,6 +28,7 @@ public interface MealRepository {
         updatedTotals: MacroNutrients
     ): Result<Meal>
     public suspend fun updateMealNote(clientId: String, note: String?): Result<Meal>
+    public suspend fun deleteMeal(clientId: String): Result<Unit>
     public suspend fun syncPendingMeal(clientId: String): Result<Meal>
     public suspend fun getMealByClientId(clientId: String): Meal?
     public suspend fun clearLocalMeals()

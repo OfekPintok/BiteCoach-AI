@@ -3,11 +3,14 @@ package com.ofekpintok.bitecoach.feature.feed.ui
 import androidx.compose.animation.AnimatedVisibility
 import androidx.compose.animation.core.Animatable
 import androidx.compose.animation.core.FastOutSlowInEasing
+import androidx.compose.animation.core.Spring
 import androidx.compose.animation.core.animateFloat
+import androidx.compose.animation.core.animateFloatAsState
 import androidx.compose.animation.core.animateIntAsState
 import androidx.compose.animation.core.infiniteRepeatable
 import androidx.compose.animation.core.LinearEasing
 import androidx.compose.animation.core.RepeatMode
+import androidx.compose.animation.core.spring
 import androidx.compose.animation.core.tween
 import androidx.compose.animation.core.rememberInfiniteTransition
 import androidx.compose.animation.expandVertically
@@ -18,9 +21,11 @@ import androidx.compose.foundation.BorderStroke
 import androidx.compose.foundation.Canvas
 import androidx.compose.foundation.background
 import androidx.compose.foundation.clickable
+import androidx.compose.foundation.gestures.detectHorizontalDragGestures
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
+import androidx.compose.foundation.layout.IntrinsicSize
 import androidx.compose.foundation.layout.PaddingValues
 import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.Spacer
@@ -28,6 +33,7 @@ import androidx.compose.foundation.layout.fillMaxHeight
 import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.height
+import androidx.compose.foundation.layout.offset
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.layout.width
@@ -60,6 +66,7 @@ import androidx.compose.material3.rememberModalBottomSheetState
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.getValue
+import androidx.compose.runtime.key
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
 import androidx.compose.runtime.setValue
@@ -72,6 +79,8 @@ import androidx.compose.ui.graphics.StrokeCap
 import androidx.compose.ui.graphics.drawscope.Stroke
 import androidx.compose.ui.graphics.graphicsLayer
 import androidx.compose.ui.graphics.lerp
+import androidx.compose.ui.input.pointer.pointerInput
+import androidx.compose.ui.platform.LocalDensity
 import androidx.compose.ui.text.SpanStyle
 import androidx.compose.ui.text.TextStyle
 import androidx.compose.ui.text.buildAnnotatedString
@@ -82,8 +91,10 @@ import androidx.compose.ui.text.style.TextAlign
 import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.text.withStyle
 import androidx.compose.ui.tooling.preview.Preview
+import androidx.compose.ui.unit.IntOffset
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
+import kotlin.math.roundToInt
 import androidx.compose.runtime.DisposableEffect
 import androidx.compose.runtime.snapshotFlow
 import androidx.compose.runtime.withFrameNanos
@@ -110,8 +121,10 @@ import com.ofekpintok.bitecoach.core.designsystem.resources.feed_add_note_save
 import com.ofekpintok.bitecoach.core.designsystem.resources.feed_add_note_title
 import com.ofekpintok.bitecoach.core.designsystem.resources.feed_auto_saved
 import com.ofekpintok.bitecoach.core.designsystem.resources.feed_coach_tip_badge
+import com.ofekpintok.bitecoach.core.designsystem.resources.feed_edit_portions_delete_item
 import com.ofekpintok.bitecoach.core.designsystem.resources.feed_edit_portions_save
 import com.ofekpintok.bitecoach.core.designsystem.resources.feed_edit_portions_subtitle
+import com.ofekpintok.bitecoach.core.designsystem.resources.feed_edit_portions_swipe_hint
 import com.ofekpintok.bitecoach.core.designsystem.resources.feed_edit_portions_title
 import com.ofekpintok.bitecoach.core.designsystem.resources.feed_edit_portions_total_preview_format
 import com.ofekpintok.bitecoach.core.designsystem.resources.feed_empty_badge
@@ -2495,15 +2508,20 @@ private fun EditPortionsSheet(
             }
 
             state.items.forEach { itemUi ->
-                EditPortionItemRow(
-                    item = itemUi,
-                    onGramsChanged = { text ->
-                        onAction(FeedAction.UpdatePortionGrams(itemUi.id, text))
-                    },
-                    onStepGrams = { delta ->
-                        onAction(FeedAction.StepPortionGrams(itemUi.id, delta))
-                    }
-                )
+                key(itemUi.id) {
+                    EditPortionItemRow(
+                        item = itemUi,
+                        onGramsChanged = { text ->
+                            onAction(FeedAction.UpdatePortionGrams(itemUi.id, text))
+                        },
+                        onStepGrams = { delta ->
+                            onAction(FeedAction.StepPortionGrams(itemUi.id, delta))
+                        },
+                        onDeleteItem = {
+                            onAction(FeedAction.DeletePortionItem(itemUi.id))
+                        }
+                    )
+                }
             }
 
             Surface(
@@ -2566,81 +2584,191 @@ private fun EditPortionsSheet(
 private fun EditPortionItemRow(
     item: EditPortionItemUi,
     onGramsChanged: (String) -> Unit,
-    onStepGrams: (Int) -> Unit
+    onStepGrams: (Int) -> Unit,
+    onDeleteItem: () -> Unit,
+    modifier: Modifier = Modifier
 ) {
-    Surface(
-        modifier = Modifier.fillMaxWidth(),
-        shape = RoundedCornerShape(14.dp),
-        color = BiteCoachColors.BackgroundSlate,
-        border = BorderStroke(1.dp, BiteCoachColors.BorderSlate)
+    val density = LocalDensity.current
+    val maxRevealPx = remember(density) { with(density) { 68.dp.toPx() } }
+    var offsetX by remember { mutableStateOf(0f) }
+    val animatedOffsetX by animateFloatAsState(
+        targetValue = offsetX,
+        animationSpec = spring(stiffness = Spring.StiffnessMediumLow)
+    )
+
+    Box(
+        modifier = modifier
+            .fillMaxWidth()
+            .height(IntrinsicSize.Min)
     ) {
-        Row(
+        // Revealed red delete button underneath
+        Surface(
             modifier = Modifier
-                .fillMaxWidth()
-                .padding(12.dp),
-            verticalAlignment = Alignment.CenterVertically
+                .align(Alignment.CenterEnd)
+                .fillMaxHeight()
+                .width(64.dp)
+                .clip(RoundedCornerShape(14.dp))
+                .clickable(onClick = onDeleteItem),
+            shape = RoundedCornerShape(14.dp),
+            color = BiteCoachColors.ErrorRed
         ) {
-            Text(text = item.emoji, fontSize = 22.sp)
-            Spacer(modifier = Modifier.width(10.dp))
-            Column(modifier = Modifier.weight(1f)) {
-                Text(
-                    text = item.name,
-                    color = BiteCoachColors.TextPrimary,
-                    fontSize = 14.sp,
-                    fontWeight = FontWeight.Bold
-                )
-                Text(
-                    text = "${NutritionFormatter.formatCalories(item.previewMacros.calories)} kcal • " +
-                        "${NutritionFormatter.formatGrams(item.previewMacros.proteinGrams)} P",
-                    color = BiteCoachColors.TextSecondary,
-                    fontSize = 12.sp
+            Box(
+                modifier = Modifier.fillMaxSize(),
+                contentAlignment = Alignment.Center
+            ) {
+                Icon(
+                    imageVector = BiteCoachIcons.Delete,
+                    contentDescription = stringResource(Res.string.feed_edit_portions_delete_item, item.name),
+                    tint = Color.White,
+                    modifier = Modifier.size(22.dp)
                 )
             }
-            Row(
-                verticalAlignment = Alignment.CenterVertically,
-                horizontalArrangement = Arrangement.spacedBy(6.dp)
-            ) {
-                IconButton(
-                    onClick = { onStepGrams(-25) },
-                    modifier = Modifier
-                        .size(32.dp)
-                        .clip(CircleShape)
-                        .background(BiteCoachColors.SurfaceWhite)
-                ) {
-                    Icon(
-                        imageVector = BiteCoachIcons.Remove,
-                        contentDescription = stringResource(Res.string.cd_decrease_metric, item.name),
-                        tint = BiteCoachColors.TextPrimary,
-                        modifier = Modifier.size(16.dp)
+        }
+
+        // Foreground food item card
+        Surface(
+            modifier = Modifier
+                .fillMaxWidth()
+                .offset { IntOffset(animatedOffsetX.roundToInt(), 0) }
+                .pointerInput(item.id) {
+                    detectHorizontalDragGestures(
+                        onDragEnd = {
+                            offsetX = if (offsetX < -maxRevealPx / 2f) -maxRevealPx else 0f
+                        },
+                        onDragCancel = {
+                            offsetX = 0f
+                        },
+                        onHorizontalDrag = { change, dragAmount ->
+                            change.consume()
+                            offsetX = (offsetX + dragAmount).coerceIn(-maxRevealPx, 0f)
+                        }
                     )
                 }
-
-                OutlinedTextField(
-                    value = item.gramsInput,
-                    onValueChange = onGramsChanged,
-                    singleLine = true,
-                    keyboardOptions = KeyboardOptions(keyboardType = KeyboardType.Number),
-                    textStyle = TextStyle(
+                .clickable(
+                    enabled = animatedOffsetX < -5f,
+                    onClick = { offsetX = 0f }
+                ),
+            shape = RoundedCornerShape(14.dp),
+            color = BiteCoachColors.BackgroundSlate,
+            border = BorderStroke(1.dp, BiteCoachColors.BorderSlate)
+        ) {
+            Row(
+                modifier = Modifier
+                    .fillMaxWidth()
+                    .padding(12.dp),
+                verticalAlignment = Alignment.CenterVertically
+            ) {
+                Text(text = item.emoji, fontSize = 22.sp)
+                Spacer(modifier = Modifier.width(10.dp))
+                Column(modifier = Modifier.weight(1f)) {
+                    Text(
+                        text = item.name,
+                        color = BiteCoachColors.TextPrimary,
                         fontSize = 14.sp,
                         fontWeight = FontWeight.Bold,
-                        textAlign = TextAlign.Center
-                    ),
-                    modifier = Modifier.width(76.dp)
-                )
-
-                IconButton(
-                    onClick = { onStepGrams(25) },
-                    modifier = Modifier
-                        .size(32.dp)
-                        .clip(CircleShape)
-                        .background(BiteCoachColors.SurfaceWhite)
-                ) {
-                    Icon(
-                        imageVector = BiteCoachIcons.Add,
-                        contentDescription = stringResource(Res.string.cd_increase_metric, item.name),
-                        tint = BiteCoachColors.TextPrimary,
-                        modifier = Modifier.size(16.dp)
+                        maxLines = 1,
+                        overflow = TextOverflow.Ellipsis
                     )
+                    Spacer(modifier = Modifier.height(2.dp))
+                    Text(
+                        text = "${NutritionFormatter.formatCalories(item.previewMacros.calories)} kcal • " +
+                            "${NutritionFormatter.formatGrams(item.previewMacros.proteinGrams)} P",
+                        color = BiteCoachColors.TextSecondary,
+                        fontSize = 12.sp
+                    )
+                    Spacer(modifier = Modifier.height(2.dp))
+                    Row(
+                        verticalAlignment = Alignment.CenterVertically,
+                        horizontalArrangement = Arrangement.spacedBy(2.dp)
+                    ) {
+                        Text(
+                            text = "‹",
+                            color = BiteCoachColors.TextMuted,
+                            fontSize = 11.sp,
+                            fontWeight = FontWeight.Bold
+                        )
+                        Text(
+                            text = stringResource(Res.string.feed_edit_portions_swipe_hint),
+                            color = BiteCoachColors.TextMuted,
+                            fontSize = 10.sp
+                        )
+                    }
+                }
+
+                Spacer(modifier = Modifier.width(8.dp))
+
+                Row(
+                    verticalAlignment = Alignment.CenterVertically,
+                    horizontalArrangement = Arrangement.spacedBy(8.dp)
+                ) {
+                    Surface(
+                        modifier = Modifier
+                            .size(30.dp)
+                            .clip(CircleShape)
+                            .clickable { onStepGrams(-25) },
+                        shape = CircleShape,
+                        color = BiteCoachColors.SurfaceWhite,
+                        shadowElevation = 1.dp
+                    ) {
+                        Box(contentAlignment = Alignment.Center) {
+                            Icon(
+                                imageVector = BiteCoachIcons.Remove,
+                                contentDescription = stringResource(Res.string.cd_decrease_metric, item.name),
+                                tint = BiteCoachColors.TextPrimary,
+                                modifier = Modifier.size(14.dp)
+                            )
+                        }
+                    }
+
+                    Surface(
+                        modifier = Modifier
+                            .width(62.dp)
+                            .height(36.dp),
+                        shape = RoundedCornerShape(8.dp),
+                        color = BiteCoachColors.SurfaceWhite,
+                        border = BorderStroke(1.dp, BiteCoachColors.BorderSlate)
+                    ) {
+                        Box(
+                            contentAlignment = Alignment.Center,
+                            modifier = Modifier
+                                .fillMaxSize()
+                                .padding(horizontal = 4.dp)
+                        ) {
+                            BasicTextField(
+                                value = item.gramsInput,
+                                onValueChange = onGramsChanged,
+                                singleLine = true,
+                                keyboardOptions = KeyboardOptions(keyboardType = KeyboardType.Number),
+                                textStyle = TextStyle(
+                                    color = BiteCoachColors.TextPrimary,
+                                    fontSize = 14.sp,
+                                    fontWeight = FontWeight.Bold,
+                                    textAlign = TextAlign.Center
+                                ),
+                                cursorBrush = SolidColor(StitchDarkEmerald),
+                                modifier = Modifier.fillMaxWidth()
+                            )
+                        }
+                    }
+
+                    Surface(
+                        modifier = Modifier
+                            .size(30.dp)
+                            .clip(CircleShape)
+                            .clickable { onStepGrams(25) },
+                        shape = CircleShape,
+                        color = BiteCoachColors.SurfaceWhite,
+                        shadowElevation = 1.dp
+                    ) {
+                        Box(contentAlignment = Alignment.Center) {
+                            Icon(
+                                imageVector = BiteCoachIcons.Add,
+                                contentDescription = stringResource(Res.string.cd_increase_metric, item.name),
+                                tint = BiteCoachColors.TextPrimary,
+                                modifier = Modifier.size(14.dp)
+                            )
+                        }
+                    }
                 }
             }
         }

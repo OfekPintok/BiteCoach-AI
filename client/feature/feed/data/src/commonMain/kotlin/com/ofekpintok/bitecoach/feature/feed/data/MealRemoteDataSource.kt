@@ -2,6 +2,7 @@ package com.ofekpintok.bitecoach.feature.feed.data
 
 import com.ofekpintok.bitecoach.core.network.safeApiCall
 import io.ktor.client.HttpClient
+import io.ktor.client.request.delete
 import io.ktor.client.request.get
 import io.ktor.client.request.parameter
 import io.ktor.client.request.patch
@@ -48,6 +49,10 @@ public class MealRemoteDataSource(
             contentType(ContentType.Application.Json)
             setBody(request)
         }
+    }
+
+    public suspend fun deleteMeal(serverId: String): Result<Unit> = safeApiCall {
+        httpClient.delete("/api/v1/meals/$serverId")
     }
 
     public suspend fun fetchHydration(dateIso: String): Result<HydrationDto> = safeApiCall {

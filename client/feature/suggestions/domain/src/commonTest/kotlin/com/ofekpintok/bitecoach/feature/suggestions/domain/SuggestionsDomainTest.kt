@@ -216,4 +216,31 @@ class SuggestionsDomainTest {
         assertEquals(57, summary.fatRemainingGrams)
         assertEquals(5, summary.waterGlassesRemaining)
     }
+
+    @Test
+    fun `multi-line rawInput is broken into separate individual item chips`() = runTest {
+        val multilineEntry = listOf(
+            entryAt(
+                id = "m1",
+                date = LocalDate(2026, 5, 14),
+                hour = 8,
+                minute = 10,
+                rawInput = "Protein shake (25g)\n1 handful of raw almonds (30g)\n+ 2 bananas"
+            )
+        )
+        val repo = FakeSuggestionsRepository(
+            initialMeals = multilineEntry,
+            initialWaterMl = 2500
+        )
+        val clock = ClockProvider {
+            LocalDateTime(2026, 5, 15, 8, 10).toInstant(utc).toEpochMilliseconds()
+        }
+        val useCase = ObserveQuickSuggestionsUseCase(repo, clock, TimeZoneProvider { utc })
+
+        val chips = useCase().first()
+        assertEquals(3, chips.size)
+        assertEquals("Protein shake (25g)", chips[0].label)
+        assertEquals("1 handful of raw almonds (30g)", chips[1].label)
+        assertEquals("2 bananas", chips[2].label)
+    }
 }

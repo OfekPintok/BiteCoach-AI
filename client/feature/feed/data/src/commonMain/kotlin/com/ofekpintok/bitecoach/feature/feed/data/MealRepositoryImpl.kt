@@ -247,6 +247,16 @@ public class MealRepositoryImpl(
         return Result.success(latest)
     }
 
+    override suspend fun deleteMeal(clientId: String): Result<Unit> {
+        val meal = localDataSource.getMealByClientId(clientId)
+        localDataSource.deleteMeal(clientId)
+        val serverId = meal?.serverId
+        if (serverId != null) {
+            remoteDataSource.deleteMeal(serverId)
+        }
+        return Result.success(Unit)
+    }
+
     override suspend fun updateMealNote(clientId: String, note: String?): Result<Meal> {
         val normalizedNote = note?.trim()?.takeIf { it.isNotEmpty() }
         val updatedMeal = localDataSource.updateLocalMealEdit(clientId) { existing ->
