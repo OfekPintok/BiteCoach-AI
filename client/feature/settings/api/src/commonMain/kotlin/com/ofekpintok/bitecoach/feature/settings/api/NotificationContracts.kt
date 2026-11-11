@@ -40,3 +40,7 @@ public interface NotificationNotifier {
     public suspend fun postNotification(notification: CoachNotification): Result<Unit>
     public fun areNotificationsEnabled(): Boolean
 }
+
+public fun interface SettingsCacheCleaner {
+    public suspend fun clearSettingsCache()
+}

@@ -22,6 +22,7 @@ import com.ofekpintok.bitecoach.feature.onboarding.presentation.di.onboardingPre
 import com.ofekpintok.bitecoach.feature.profile.api.DailyGoalsProvider
 import com.ofekpintok.bitecoach.feature.profile.data.di.profileDataModule
 import com.ofekpintok.bitecoach.feature.profile.presentation.di.profilePresentationModule
+import com.ofekpintok.bitecoach.feature.settings.api.SettingsCacheCleaner
 import com.ofekpintok.bitecoach.feature.settings.data.di.settingsDataModule
 import com.ofekpintok.bitecoach.feature.settings.presentation.di.settingsPresentationModule
 import com.ofekpintok.bitecoach.feature.stats.api.StatsCacheCleaner
@@ -41,10 +42,12 @@ private val appStartModule: Module = module {
         val dailyGoalsProvider = get<DailyGoalsProvider>()
         val feedCacheCleaner = get<FeedCacheCleaner>()
         val statsCacheCleaner = get<StatsCacheCleaner>()
+        val settingsCacheCleaner = getOrNull<SettingsCacheCleaner>()
         UserSessionDataCleaner {
             dailyGoalsProvider.clearProfileCache()
             feedCacheCleaner.clearFeedCache()
             statsCacheCleaner.clearStatsCache()
+            settingsCacheCleaner?.clearSettingsCache()
         }
     }
     single<UnauthorizedHandler> {

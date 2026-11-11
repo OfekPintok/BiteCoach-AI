@@ -16,6 +16,7 @@ import kotlin.uuid.Uuid
 public class DefaultMockNotificationTrigger(
     private val settingsRepository: SettingsRepository,
     private val notificationNotifier: NotificationNotifier,
+    private val contentProvider: NotificationContentProvider,
     private val quietHoursEvaluator: QuietHoursEvaluator = QuietHoursEvaluator(),
     private val clockProvider: ClockProvider = ClockProvider { kotlin.time.Clock.System.now().toEpochMilliseconds() },
     private val timeZoneProvider: TimeZoneProvider = TimeZoneProvider { TimeZone.currentSystemDefault() }
@@ -23,7 +24,7 @@ public class DefaultMockNotificationTrigger(
 
     @OptIn(ExperimentalUuidApi::class)
     override suspend fun triggerMockNotification(type: CoachNotificationType): Result<NotificationTriggerOutcome> {
-        return runCatching {
+        return try {
             val prefs = settingsRepository.observeNotificationPreferences().first()
 
             val isEnabled = when (type) {
@@ -32,7 +33,7 @@ public class DefaultMockNotificationTrigger(
             }
 
             if (!isEnabled) {
-                return@runCatching NotificationTriggerOutcome.SUPPRESSED_PREFERENCE_DISABLED
+                return Result.success(NotificationTriggerOutcome.SUPPRESSED_PREFERENCE_DISABLED)
             }
 
             val nowMillis = clockProvider.nowEpochMillis()
@@ -46,31 +47,27 @@ public class DefaultMockNotificationTrigger(
             )
 
             if (inQuietHours) {
-                return@runCatching NotificationTriggerOutcome.SUPPRESSED_QUIET_HOURS
+                return Result.success(NotificationTriggerOutcome.SUPPRESSED_QUIET_HOURS)
             }
 
-            val (title, body) = when (type) {
-                CoachNotificationType.SKIPPED_MEAL -> Pair(
-                    "Time for a meal check-in?",
-                    "You haven't logged food in a while. Keep your streak on track!"
-                )
-                CoachNotificationType.HYDRATION_ALERT -> Pair(
-                    "Hydration check 💧",
-                    "Remember to drink water to reach your daily goal."
-                )
-            }
+            val content = contentProvider.getContent(type)
 
             val notification = CoachNotification(
                 id = Uuid.random().toString(),
                 type = type,
-                title = title,
-                body = body,
+                title = content.title,
+                body = content.body,
                 deeplinkDate = localDateTime.date.toString(),
                 timestampMillis = nowMillis
             )
 
-            notificationNotifier.postNotification(notification)
-            NotificationTriggerOutcome.POSTED
+            val postResult = notificationNotifier.postNotification(notification)
+            postResult.getOrThrow()
+            Result.success(NotificationTriggerOutcome.POSTED)
+        } catch (e: kotlinx.coroutines.CancellationException) {
+            throw e
+        } catch (e: Exception) {
+            Result.failure(e)
         }
     }
 }

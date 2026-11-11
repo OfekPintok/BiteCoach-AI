@@ -53,12 +53,18 @@ public class SettingsViewModel(
         when (action) {
             is SettingsAction.ToggleSkippedMeals -> {
                 viewModelScope.launch(dispatcherProvider.io) {
-                    settingsRepository.setSkippedMealsEnabled(action.enabled)
+                    val result = settingsRepository.setSkippedMealsEnabled(action.enabled)
+                    result.onFailure { error ->
+                        errorMessage.value = error.message
+                    }
                 }
             }
             is SettingsAction.ToggleHydrationAlerts -> {
                 viewModelScope.launch(dispatcherProvider.io) {
-                    settingsRepository.setHydrationAlertsEnabled(action.enabled)
+                    val result = settingsRepository.setHydrationAlertsEnabled(action.enabled)
+                    result.onFailure { error ->
+                        errorMessage.value = error.message
+                    }
                 }
             }
             is SettingsAction.OpenQuietHoursDialog -> {
@@ -72,15 +78,22 @@ public class SettingsViewModel(
                 val endValid = quietHoursEvaluator.isValidTimeFormat(action.endTime)
                 if (!startValid || !endValid) {
                     viewModelScope.launch(dispatcherProvider.main) {
-                        _effects.send(SettingsEffect.ShowSnackbar("Invalid time format (use HH:mm)"))
+                        _effects.send(SettingsEffect.ShowSnackbar(SettingsSnackbarMessage.InvalidTimeFormat))
                     }
                     return
                 }
                 viewModelScope.launch(dispatcherProvider.io) {
-                    settingsRepository.setQuietHours(
+                    val result = settingsRepository.setQuietHours(
                         QuietHours(startTime = action.startTime, endTime = action.endTime)
                     )
-                    isQuietHoursDialogOpen.value = false
+                    result.fold(
+                        onSuccess = {
+                            isQuietHoursDialogOpen.value = false
+                        },
+                        onFailure = { error ->
+                            errorMessage.value = error.message
+                        }
+                    )
                 }
             }
             is SettingsAction.TriggerMockNotification -> {
@@ -88,14 +101,20 @@ public class SettingsViewModel(
                     mockNotificationTrigger.triggerMockNotification(action.type).fold(
                         onSuccess = { outcome ->
                             val message = when (outcome) {
-                                NotificationTriggerOutcome.POSTED -> "Proactive nudge dispatched"
-                                NotificationTriggerOutcome.SUPPRESSED_PREFERENCE_DISABLED -> "Suppressed: notification toggle is off"
-                                NotificationTriggerOutcome.SUPPRESSED_QUIET_HOURS -> "Suppressed: Quiet Hours active"
+                                NotificationTriggerOutcome.POSTED -> SettingsSnackbarMessage.NudgeDispatched
+                                NotificationTriggerOutcome.SUPPRESSED_PREFERENCE_DISABLED ->
+                                    SettingsSnackbarMessage.SuppressedPreferenceDisabled
+                                NotificationTriggerOutcome.SUPPRESSED_QUIET_HOURS ->
+                                    SettingsSnackbarMessage.SuppressedQuietHours
                             }
                             _effects.send(SettingsEffect.ShowSnackbar(message))
                         },
                         onFailure = { error ->
-                            _effects.send(SettingsEffect.ShowSnackbar(error.message ?: "Failed to trigger notification"))
+                            _effects.send(
+                                SettingsEffect.ShowSnackbar(
+                                    SettingsSnackbarMessage.Error(error.message ?: "Failed to trigger notification")
+                                )
+                            )
                         }
                     )
                 }

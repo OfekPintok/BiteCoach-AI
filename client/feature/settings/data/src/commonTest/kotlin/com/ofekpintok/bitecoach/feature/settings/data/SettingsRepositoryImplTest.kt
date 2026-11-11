@@ -120,8 +120,25 @@ class SettingsRepositoryImplTest {
 
         val result = repository.setSkippedMealsEnabled(false)
 
-        assertTrue(result.isSuccess)
+        assertTrue(result.isFailure)
         val updated = repository.observeNotificationPreferences().first()
         assertFalse(updated.skippedMealsEnabled)
+    }
+
+    @Test
+    fun `clearSettings removes all stored preferences`() = runTest {
+        val store = InMemoryPreferencesStore()
+        val local = SettingsLocalDataSource(store)
+        local.setSkippedMealsEnabled(false)
+        local.setHydrationAlertsEnabled(false)
+        local.setQuietHours(QuietHours("01:00", "06:00"))
+
+        local.clearSettings()
+
+        val prefs = local.observeNotificationPreferences().first()
+        assertTrue(prefs.skippedMealsEnabled)
+        assertTrue(prefs.hydrationAlertsEnabled)
+        assertEquals(QuietHours.DEFAULT_START_TIME, prefs.quietHours.startTime)
+        assertEquals(QuietHours.DEFAULT_END_TIME, prefs.quietHours.endTime)
     }
 }

@@ -291,5 +291,10 @@
     <string name="settings_cancel">Cancel</string>
     <string name="settings_test_nudge_skipped">Test Skipped Meal Nudge</string>
     <string name="settings_test_nudge_hydration">Test Hydration Alert</string>
+    <string name="settings_snackbar_invalid_time_format">Invalid time format (use HH:mm)</string>
+    <string name="settings_snackbar_nudge_dispatched">Proactive nudge dispatched</string>
+    <string name="settings_snackbar_suppressed_disabled">Suppressed: notification toggle is off</string>
+    <string name="settings_snackbar_suppressed_quiet_hours">Suppressed: Quiet Hours active</string>
+    <string name="settings_snackbar_generic_error">Failed: %1$s</string>
 </resources>
 

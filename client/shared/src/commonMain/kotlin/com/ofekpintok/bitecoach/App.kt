@@ -50,7 +50,7 @@ import com.ofekpintok.bitecoach.core.designsystem.resources.app_title
 import com.ofekpintok.bitecoach.core.designsystem.resources.cd_navigate_back
 import com.ofekpintok.bitecoach.core.designsystem.resources.cd_open_drawer_menu
 import com.ofekpintok.bitecoach.core.designsystem.resources.daily_log_readonly_title
-import com.ofekpintok.bitecoach.core.designsystem.resources.history_drawer_settings
+import com.ofekpintok.bitecoach.core.designsystem.resources.settings_title
 import com.ofekpintok.bitecoach.core.designsystem.resources.nav_tab_log
 import com.ofekpintok.bitecoach.core.designsystem.resources.nav_tab_profile
 import com.ofekpintok.bitecoach.core.designsystem.resources.nav_tab_stats
@@ -152,7 +152,7 @@ public fun App(
         }
         is ProfileKey -> stringResource(Res.string.profile_and_goals_title)
         is StatsKey -> stringResource(Res.string.stats_title)
-        is SettingsKey -> stringResource(Res.string.history_drawer_settings)
+        is SettingsKey -> stringResource(Res.string.settings_title)
         else -> stringResource(Res.string.app_title)
     }
 

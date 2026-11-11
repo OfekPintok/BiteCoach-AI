@@ -3,14 +3,11 @@ package com.ofekpintok.bitecoach.feature.settings.data
 import com.ofekpintok.bitecoach.feature.settings.api.CoachNotification
 import com.ofekpintok.bitecoach.feature.settings.api.NotificationNotifier
 
-public class RecordingNotificationNotifier : NotificationNotifier {
-    private val _notifications = mutableListOf<CoachNotification>()
-    public val notifications: List<CoachNotification> get() = _notifications
-
+public class IosNotificationNotifier : NotificationNotifier {
     override suspend fun postNotification(notification: CoachNotification): Result<Unit> {
-        _notifications.add(notification)
+        // Local notification delivery for iOS will be integrated via UNUserNotificationCenter in Epic 9.
         return Result.success(Unit)
     }
 
-    override fun areNotificationsEnabled(): Boolean = true
+    override fun areNotificationsEnabled(): Boolean = false
 }

@@ -12,8 +12,16 @@ import com.ofekpintok.bitecoach.feature.settings.api.CoachNotification
 import com.ofekpintok.bitecoach.feature.settings.api.CoachNotificationType
 import com.ofekpintok.bitecoach.feature.settings.api.NotificationNotifier
 
+public data class NotificationChannelStrings(
+    val skippedMealsName: String = "Meal Reminders",
+    val skippedMealsDescription: String = "Proactive reminders when meals are skipped",
+    val hydrationName: String = "Hydration Alerts",
+    val hydrationDescription: String = "Reminders to stay hydrated and hit daily water goals"
+)
+
 public class AndroidNotificationNotifier(
-    private val context: Context
+    private val context: Context,
+    private val channelStrings: NotificationChannelStrings = NotificationChannelStrings()
 ) : NotificationNotifier {
 
     init {
@@ -27,18 +35,18 @@ public class AndroidNotificationNotifier(
 
             val skippedMealsChannel = NotificationChannel(
                 CHANNEL_SKIPPED_MEALS,
-                "Meal Reminders",
+                channelStrings.skippedMealsName,
                 NotificationManager.IMPORTANCE_DEFAULT
             ).apply {
-                description = "Proactive reminders when meals are skipped"
+                description = channelStrings.skippedMealsDescription
             }
 
             val hydrationChannel = NotificationChannel(
                 CHANNEL_HYDRATION,
-                "Hydration Alerts",
+                channelStrings.hydrationName,
                 NotificationManager.IMPORTANCE_DEFAULT
             ).apply {
-                description = "Reminders to stay hydrated and hit daily water goals"
+                description = channelStrings.hydrationDescription
             }
 
             notificationManager.createNotificationChannel(skippedMealsChannel)
@@ -46,41 +54,48 @@ public class AndroidNotificationNotifier(
         }
     }
 
-    override suspend fun postNotification(notification: CoachNotification): Result<Unit> = runCatching {
-        val channelId = when (notification.type) {
-            CoachNotificationType.SKIPPED_MEAL -> CHANNEL_SKIPPED_MEALS
-            CoachNotificationType.HYDRATION_ALERT -> CHANNEL_HYDRATION
-        }
-
-        val launchIntent = context.packageManager.getLaunchIntentForPackage(context.packageName)
-            ?: Intent().apply {
-                setPackage(context.packageName)
+    override suspend fun postNotification(notification: CoachNotification): Result<Unit> {
+        return try {
+            val channelId = when (notification.type) {
+                CoachNotificationType.SKIPPED_MEAL -> CHANNEL_SKIPPED_MEALS
+                CoachNotificationType.HYDRATION_ALERT -> CHANNEL_HYDRATION
             }
-        launchIntent.flags = Intent.FLAG_ACTIVITY_NEW_TASK or Intent.FLAG_ACTIVITY_CLEAR_TOP
-        notification.deeplinkDate?.let { launchIntent.putExtra(EXTRA_DEEPLINK_DATE, it) }
 
-        val pendingIntent = PendingIntent.getActivity(
-            context,
-            notification.id.hashCode(),
-            launchIntent,
-            PendingIntent.FLAG_UPDATE_CURRENT or PendingIntent.FLAG_IMMUTABLE
-        )
+            val launchIntent = context.packageManager.getLaunchIntentForPackage(context.packageName)
+                ?: Intent().apply {
+                    setPackage(context.packageName)
+                }
+            launchIntent.flags = Intent.FLAG_ACTIVITY_NEW_TASK or Intent.FLAG_ACTIVITY_CLEAR_TOP
+            notification.deeplinkDate?.let { launchIntent.putExtra(EXTRA_DEEPLINK_DATE, it) }
 
-        val builder = NotificationCompat.Builder(context, channelId)
-            .setSmallIcon(android.R.drawable.ic_dialog_info)
-            .setContentTitle(notification.title)
-            .setContentText(notification.body)
-            .setPriority(NotificationCompat.PRIORITY_DEFAULT)
-            .setContentIntent(pendingIntent)
-            .setAutoCancel(true)
+            val pendingIntent = PendingIntent.getActivity(
+                context,
+                notification.id.hashCode(),
+                launchIntent,
+                PendingIntent.FLAG_UPDATE_CURRENT or PendingIntent.FLAG_IMMUTABLE
+            )
 
-        val notificationManager = NotificationManagerCompat.from(context)
-        if (areNotificationsEnabled()) {
-            try {
-                notificationManager.notify(notification.id.hashCode(), builder.build())
-            } catch (_: SecurityException) {
-                // OS permission revoked
+            val builder = NotificationCompat.Builder(context, channelId)
+                .setSmallIcon(android.R.drawable.ic_dialog_info)
+                .setContentTitle(notification.title)
+                .setContentText(notification.body)
+                .setPriority(NotificationCompat.PRIORITY_DEFAULT)
+                .setContentIntent(pendingIntent)
+                .setAutoCancel(true)
+
+            val notificationManager = NotificationManagerCompat.from(context)
+            if (areNotificationsEnabled()) {
+                try {
+                    notificationManager.notify(notification.id.hashCode(), builder.build())
+                } catch (_: SecurityException) {
+                    // OS permission revoked
+                }
             }
+            Result.success(Unit)
+        } catch (e: kotlinx.coroutines.CancellationException) {
+            throw e
+        } catch (e: Exception) {
+            Result.failure(e)
         }
     }
 

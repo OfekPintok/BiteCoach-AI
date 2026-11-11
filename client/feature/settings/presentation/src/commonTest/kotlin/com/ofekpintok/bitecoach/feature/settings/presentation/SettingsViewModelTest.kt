@@ -140,6 +140,7 @@ class SettingsViewModelTest {
             advanceUntilIdle()
             val effect = awaitItem()
             assertTrue(effect is SettingsEffect.ShowSnackbar)
+            assertEquals(SettingsSnackbarMessage.InvalidTimeFormat, effect.message)
             assertEquals("22:00", repo.prefsFlow.value.quietHours.startTime)
         }
     }
@@ -178,7 +179,31 @@ class SettingsViewModelTest {
             advanceUntilIdle()
             val effect = awaitItem()
             assertTrue(effect is SettingsEffect.ShowSnackbar)
-            assertTrue(effect.message.contains("dispatched"))
+            assertEquals(SettingsSnackbarMessage.NudgeDispatched, effect.message)
+        }
+    }
+
+    @Test
+    fun `toggle failure updates errorMessage in uiState`() = runTest(testDispatcher) {
+        val failingRepo = object : SettingsRepository {
+            override fun observeNotificationPreferences(): Flow<NotificationPreferences> =
+                MutableStateFlow(NotificationPreferences())
+            override suspend fun setSkippedMealsEnabled(enabled: Boolean): Result<Unit> =
+                Result.failure(IllegalStateException("Network failure"))
+            override suspend fun setHydrationAlertsEnabled(enabled: Boolean): Result<Unit> =
+                Result.failure(IllegalStateException("Network failure"))
+            override suspend fun setQuietHours(quietHours: QuietHours): Result<Unit> =
+                Result.failure(IllegalStateException("Network failure"))
+        }
+        val trigger = FakeMockNotificationTrigger()
+        val vm = SettingsViewModel(failingRepo, trigger, QuietHoursEvaluator(), dispatchers)
+
+        vm.uiState.test {
+            awaitItem() // initial
+            vm.onAction(SettingsAction.ToggleSkippedMeals(false))
+            advanceUntilIdle()
+            val stateWithError = awaitItem()
+            assertEquals("Network failure", stateWithError.errorMessage)
         }
     }
 }

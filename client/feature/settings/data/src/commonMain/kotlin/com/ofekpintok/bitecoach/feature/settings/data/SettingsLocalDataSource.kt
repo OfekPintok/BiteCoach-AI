@@ -39,6 +39,13 @@ public class SettingsLocalDataSource(
         preferencesStore.putString(KEY_QUIET_HOURS_END, quietHours.endTime)
     }
 
+    public suspend fun clearSettings() {
+        preferencesStore.remove(KEY_SKIPPED_MEALS_ENABLED)
+        preferencesStore.remove(KEY_HYDRATION_ALERTS_ENABLED)
+        preferencesStore.remove(KEY_QUIET_HOURS_START)
+        preferencesStore.remove(KEY_QUIET_HOURS_END)
+    }
+
     public companion object {
         public const val KEY_SKIPPED_MEALS_ENABLED: String = "settings_skipped_meals_enabled_v1"
         public const val KEY_HYDRATION_ALERTS_ENABLED: String = "settings_hydration_alerts_enabled_v1"

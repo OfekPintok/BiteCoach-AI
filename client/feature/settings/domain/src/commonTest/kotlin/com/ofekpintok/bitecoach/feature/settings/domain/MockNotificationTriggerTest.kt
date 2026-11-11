@@ -59,6 +59,10 @@ class MockNotificationTriggerTest {
     private val nighttimeMillis = Instant.parse("2026-11-10T23:30:00Z").toEpochMilliseconds()
     private val utcTzProvider = TimeZoneProvider { TimeZone.UTC }
 
+    private val fakeContentProvider = NotificationContentProvider { type ->
+        NotificationContent(title = "Title for $type", body = "Body for $type")
+    }
+
     @Test
     fun `triggerMockNotification posts notification when enabled and outside quiet hours`() = runTest {
         val repository = FakeSettingsRepository()
@@ -66,6 +70,7 @@ class MockNotificationTriggerTest {
         val trigger = DefaultMockNotificationTrigger(
             settingsRepository = repository,
             notificationNotifier = notifier,
+            contentProvider = fakeContentProvider,
             clockProvider = ClockProvider { afternoonMillis },
             timeZoneProvider = utcTzProvider
         )
@@ -76,6 +81,7 @@ class MockNotificationTriggerTest {
         assertEquals(NotificationTriggerOutcome.POSTED, result.getOrNull())
         assertEquals(1, notifier.postedNotifications.size)
         assertEquals(CoachNotificationType.SKIPPED_MEAL, notifier.postedNotifications[0].type)
+        assertEquals("Title for SKIPPED_MEAL", notifier.postedNotifications[0].title)
     }
 
     @Test
@@ -87,6 +93,7 @@ class MockNotificationTriggerTest {
         val trigger = DefaultMockNotificationTrigger(
             settingsRepository = repository,
             notificationNotifier = notifier,
+            contentProvider = fakeContentProvider,
             clockProvider = ClockProvider { afternoonMillis },
             timeZoneProvider = utcTzProvider
         )
@@ -110,6 +117,7 @@ class MockNotificationTriggerTest {
         val trigger = DefaultMockNotificationTrigger(
             settingsRepository = repository,
             notificationNotifier = notifier,
+            contentProvider = fakeContentProvider,
             clockProvider = ClockProvider { nighttimeMillis },
             timeZoneProvider = utcTzProvider
         )
@@ -119,5 +127,28 @@ class MockNotificationTriggerTest {
         assertTrue(result.isSuccess)
         assertEquals(NotificationTriggerOutcome.SUPPRESSED_QUIET_HOURS, result.getOrNull())
         assertTrue(notifier.postedNotifications.isEmpty())
+    }
+
+    @Test
+    fun `triggerMockNotification propagates failure when notificationNotifier fails`() = runTest {
+        val repository = FakeSettingsRepository()
+        val notifier = object : NotificationNotifier {
+            override suspend fun postNotification(notification: CoachNotification): Result<Unit> =
+                Result.failure(IllegalStateException("Notification dispatch failed"))
+
+            override fun areNotificationsEnabled(): Boolean = true
+        }
+        val trigger = DefaultMockNotificationTrigger(
+            settingsRepository = repository,
+            notificationNotifier = notifier,
+            contentProvider = fakeContentProvider,
+            clockProvider = ClockProvider { afternoonMillis },
+            timeZoneProvider = utcTzProvider
+        )
+
+        val result = trigger.triggerMockNotification(CoachNotificationType.SKIPPED_MEAL)
+
+        assertTrue(result.isFailure)
+        assertEquals("Notification dispatch failed", result.exceptionOrNull()?.message)
     }
 }

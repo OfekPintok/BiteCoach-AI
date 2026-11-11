@@ -14,6 +14,7 @@ public val settingsPresentationModule: Module = module {
         DefaultMockNotificationTrigger(
             settingsRepository = get(),
             notificationNotifier = get(),
+            contentProvider = get(),
             quietHoursEvaluator = get(),
             clockProvider = get(),
             timeZoneProvider = get()

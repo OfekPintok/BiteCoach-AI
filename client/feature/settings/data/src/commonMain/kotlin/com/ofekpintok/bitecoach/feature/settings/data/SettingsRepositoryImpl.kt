@@ -15,27 +15,27 @@ public class SettingsRepositoryImpl(
 
     override suspend fun setSkippedMealsEnabled(enabled: Boolean): Result<Unit> {
         localDataSource.setSkippedMealsEnabled(enabled)
-        remoteDataSource.patchUserSettings(
+        val remoteResult = remoteDataSource.patchUserSettings(
             PatchUserSettingsRequestDto(
                 notificationPreferences = NotificationPreferencesDto(skippedMealsEnabled = enabled)
             )
         )
-        return Result.success(Unit)
+        return remoteResult.map { }
     }
 
     override suspend fun setHydrationAlertsEnabled(enabled: Boolean): Result<Unit> {
         localDataSource.setHydrationAlertsEnabled(enabled)
-        remoteDataSource.patchUserSettings(
+        val remoteResult = remoteDataSource.patchUserSettings(
             PatchUserSettingsRequestDto(
                 notificationPreferences = NotificationPreferencesDto(hydrationAlertsEnabled = enabled)
             )
         )
-        return Result.success(Unit)
+        return remoteResult.map { }
     }
 
     override suspend fun setQuietHours(quietHours: QuietHours): Result<Unit> {
         localDataSource.setQuietHours(quietHours)
-        remoteDataSource.patchUserSettings(
+        val remoteResult = remoteDataSource.patchUserSettings(
             PatchUserSettingsRequestDto(
                 notificationPreferences = NotificationPreferencesDto(
                     quietHours = QuietHoursDto(
@@ -45,6 +45,6 @@ public class SettingsRepositoryImpl(
                 )
             )
         )
-        return Result.success(Unit)
+        return remoteResult.map { }
     }
 }
