@@ -18,6 +18,8 @@ import kotlinx.serialization.json.JsonObject
 import kotlinx.serialization.json.JsonPrimitive
 import kotlinx.serialization.json.booleanOrNull
 import kotlinx.serialization.json.buildJsonObject
+import kotlinx.serialization.json.put
+import kotlinx.serialization.json.putJsonObject
 import kotlinx.serialization.json.jsonObject
 import kotlinx.serialization.json.jsonPrimitive
 import kotlinx.datetime.TimeZone
@@ -663,6 +665,23 @@ public class MockBackendRouter(
                 }
             }
             respondJson(updatedJsonString, HttpStatusCode.OK)
+        }
+        register(HttpMethod.Get, "/users/settings") { request ->
+            val userId = resolveUserId(request)
+            val baseJson = accountsById[userId]?.userJson ?: currentUserJson
+            val existing = Json.parseToJsonElement(baseJson).jsonObject
+            val settings = existing["settings"]?.jsonObject ?: buildJsonObject {
+                put("language", "system")
+                putJsonObject("notificationPreferences") {
+                    put("skippedMealsEnabled", true)
+                    put("hydrationAlertsEnabled", true)
+                    putJsonObject("quietHours") {
+                        put("startTime", "22:00")
+                        put("endTime", "08:00")
+                    }
+                }
+            }
+            respondJson(settings.toString(), HttpStatusCode.OK)
         }
         register(HttpMethod.Patch, "/users/settings") { request ->
             val userId = resolveUserId(request)

@@ -1,6 +1,7 @@
 package com.ofekpintok.bitecoach.feature.settings.data
 
 import com.ofekpintok.bitecoach.core.datastore.InMemoryPreferencesStore
+import com.ofekpintok.bitecoach.feature.settings.api.AppLanguage
 import com.ofekpintok.bitecoach.feature.settings.api.QuietHours
 import io.ktor.client.HttpClient
 import io.ktor.client.engine.mock.MockEngine
@@ -25,6 +26,7 @@ class SettingsRepositoryImplTest {
 
     private fun createClient(
         statusCode: HttpStatusCode = HttpStatusCode.OK,
+        getResponseJson: String = """{"status":"ok"}""",
         onCall: (String) -> Unit = {}
     ): HttpClient = HttpClient(MockEngine) {
         install(ContentNegotiation) {
@@ -32,15 +34,23 @@ class SettingsRepositoryImplTest {
         }
         engine {
             addHandler { request ->
-                assertEquals(HttpMethod.Patch, request.method)
                 assertEquals("/api/v1/users/settings", request.url.encodedPath)
-                val body = request.body.toByteArray().decodeToString()
-                onCall(body)
-                respond(
-                    content = """{"status":"ok"}""",
-                    status = statusCode,
-                    headers = headersOf(HttpHeaders.ContentType, ContentType.Application.Json.toString())
-                )
+                if (request.method == HttpMethod.Get) {
+                    respond(
+                        content = getResponseJson,
+                        status = statusCode,
+                        headers = headersOf(HttpHeaders.ContentType, ContentType.Application.Json.toString())
+                    )
+                } else {
+                    assertEquals(HttpMethod.Patch, request.method)
+                    val body = request.body.toByteArray().decodeToString()
+                    onCall(body)
+                    respond(
+                        content = """{"status":"ok"}""",
+                        status = statusCode,
+                        headers = headersOf(HttpHeaders.ContentType, ContentType.Application.Json.toString())
+                    )
+                }
             }
         }
     }
@@ -140,5 +150,67 @@ class SettingsRepositoryImplTest {
         assertTrue(prefs.hydrationAlertsEnabled)
         assertEquals(QuietHours.DEFAULT_START_TIME, prefs.quietHours.startTime)
         assertEquals(QuietHours.DEFAULT_END_TIME, prefs.quietHours.endTime)
+        val lang = local.observeAppLanguage().first()
+        assertEquals(AppLanguage.SYSTEM, lang)
+    }
+
+    @Test
+    fun `observeAppLanguage returns SYSTEM by default and reflects setAppLanguage`() = runTest {
+        val store = InMemoryPreferencesStore()
+        val local = SettingsLocalDataSource(store)
+        var capturedPayload: String? = null
+        val remote = SettingsRemoteDataSource(createClient { capturedPayload = it })
+        val repository = SettingsRepositoryImpl(local, remote)
+
+        assertEquals(AppLanguage.SYSTEM, repository.observeAppLanguage().first())
+
+        val result = repository.setAppLanguage(AppLanguage.HEBREW)
+        assertTrue(result.isSuccess)
+        assertEquals(AppLanguage.HEBREW, repository.observeAppLanguage().first())
+        val payload = kotlin.test.assertNotNull(capturedPayload)
+        assertTrue(payload.contains("\"language\":\"he\""))
+    }
+
+    @Test
+    fun `setAppLanguage preserves local update when backend sync fails`() = runTest {
+        val store = InMemoryPreferencesStore()
+        val local = SettingsLocalDataSource(store)
+        val remote = SettingsRemoteDataSource(createClient(HttpStatusCode.InternalServerError))
+        val repository = SettingsRepositoryImpl(local, remote)
+
+        val result = repository.setAppLanguage(AppLanguage.ENGLISH)
+        assertTrue(result.isFailure)
+        assertEquals(AppLanguage.ENGLISH, repository.observeAppLanguage().first())
+    }
+
+    @Test
+    fun `syncSettings fetches remote settings and hydrates local preferences`() = runTest {
+        val store = InMemoryPreferencesStore()
+        val local = SettingsLocalDataSource(store)
+        val remoteJson = """
+            {
+                "language": "he",
+                "notificationPreferences": {
+                    "skippedMealsEnabled": false,
+                    "hydrationAlertsEnabled": false,
+                    "quietHours": {
+                        "startTime": "23:30",
+                        "endTime": "07:30"
+                    }
+                }
+            }
+        """.trimIndent()
+        val remote = SettingsRemoteDataSource(createClient(getResponseJson = remoteJson))
+        val repository = SettingsRepositoryImpl(local, remote)
+
+        val result = repository.syncSettings()
+
+        assertTrue(result.isSuccess)
+        assertEquals(AppLanguage.HEBREW, repository.observeAppLanguage().first())
+        val prefs = repository.observeNotificationPreferences().first()
+        assertFalse(prefs.skippedMealsEnabled)
+        assertFalse(prefs.hydrationAlertsEnabled)
+        assertEquals("23:30", prefs.quietHours.startTime)
+        assertEquals("07:30", prefs.quietHours.endTime)
     }
 }

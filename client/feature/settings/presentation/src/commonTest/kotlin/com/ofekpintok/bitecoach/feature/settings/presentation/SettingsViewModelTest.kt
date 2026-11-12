@@ -2,6 +2,7 @@ package com.ofekpintok.bitecoach.feature.settings.presentation
 
 import app.cash.turbine.test
 import com.ofekpintok.bitecoach.core.testing.TestDispatcherProvider
+import com.ofekpintok.bitecoach.feature.settings.api.AppLanguage
 import com.ofekpintok.bitecoach.feature.settings.api.CoachNotificationType
 import com.ofekpintok.bitecoach.feature.settings.api.NotificationPreferences
 import com.ofekpintok.bitecoach.feature.settings.api.NotificationTriggerOutcome
@@ -43,8 +44,11 @@ class SettingsViewModelTest {
 
     private class FakeSettingsRepository : SettingsRepository {
         val prefsFlow = MutableStateFlow(NotificationPreferences())
+        val languageFlow = MutableStateFlow(AppLanguage.SYSTEM)
 
         override fun observeNotificationPreferences(): Flow<NotificationPreferences> = prefsFlow
+
+        override fun observeAppLanguage(): Flow<AppLanguage> = languageFlow
 
         override suspend fun setSkippedMealsEnabled(enabled: Boolean): Result<Unit> {
             prefsFlow.value = prefsFlow.value.copy(skippedMealsEnabled = enabled)
@@ -60,6 +64,13 @@ class SettingsViewModelTest {
             prefsFlow.value = prefsFlow.value.copy(quietHours = quietHours)
             return Result.success(Unit)
         }
+
+        override suspend fun setAppLanguage(language: AppLanguage): Result<Unit> {
+            languageFlow.value = language
+            return Result.success(Unit)
+        }
+
+        override suspend fun syncSettings(): Result<Unit> = Result.success(Unit)
     }
 
     private class FakeMockNotificationTrigger : MockNotificationTrigger {
@@ -73,7 +84,7 @@ class SettingsViewModelTest {
     }
 
     @Test
-    fun `initial uiState reflects repository flow`() = runTest(testDispatcher) {
+    fun `initial uiState reflects repository flow including language`() = runTest(testDispatcher) {
         val repo = FakeSettingsRepository()
         val trigger = FakeMockNotificationTrigger()
         val vm = SettingsViewModel(repo, trigger, QuietHoursEvaluator(), dispatchers)
@@ -85,6 +96,7 @@ class SettingsViewModelTest {
             assertEquals("22:00", initial.quietHours.startTime)
             assertEquals("08:00", initial.quietHours.endTime)
             assertFalse(initial.isQuietHoursDialogOpen)
+            assertEquals(AppLanguage.SYSTEM, initial.selectedLanguage)
         }
     }
 
@@ -107,6 +119,55 @@ class SettingsViewModelTest {
             advanceUntilIdle()
             val stateAfterHydration = awaitItem()
             assertFalse(stateAfterHydration.hydrationAlertsEnabled)
+        }
+    }
+
+    @Test
+    fun `selectLanguage updates repository and uiState`() = runTest(testDispatcher) {
+        val repo = FakeSettingsRepository()
+        val trigger = FakeMockNotificationTrigger()
+        val vm = SettingsViewModel(repo, trigger, QuietHoursEvaluator(), dispatchers)
+
+        vm.uiState.test {
+            awaitItem() // initial SYSTEM
+
+            vm.onAction(SettingsAction.SelectLanguage(AppLanguage.HEBREW))
+            advanceUntilIdle()
+            val stateAfterHebrew = awaitItem()
+            assertEquals(AppLanguage.HEBREW, stateAfterHebrew.selectedLanguage)
+
+            vm.onAction(SettingsAction.SelectLanguage(AppLanguage.ENGLISH))
+            advanceUntilIdle()
+            val stateAfterEnglish = awaitItem()
+            assertEquals(AppLanguage.ENGLISH, stateAfterEnglish.selectedLanguage)
+        }
+    }
+
+    @Test
+    fun `selectLanguage failure emits ShowSnackbar error effect`() = runTest(testDispatcher) {
+        val failingRepo = object : SettingsRepository {
+            override fun observeNotificationPreferences(): Flow<NotificationPreferences> =
+                MutableStateFlow(NotificationPreferences())
+            override fun observeAppLanguage(): Flow<AppLanguage> =
+                MutableStateFlow(AppLanguage.SYSTEM)
+            override suspend fun setSkippedMealsEnabled(enabled: Boolean): Result<Unit> = Result.success(Unit)
+            override suspend fun setHydrationAlertsEnabled(enabled: Boolean): Result<Unit> = Result.success(Unit)
+            override suspend fun setQuietHours(quietHours: QuietHours): Result<Unit> = Result.success(Unit)
+            override suspend fun setAppLanguage(language: AppLanguage): Result<Unit> =
+                Result.failure(IllegalStateException("Server unreachable"))
+            override suspend fun syncSettings(): Result<Unit> = Result.success(Unit)
+        }
+        val trigger = FakeMockNotificationTrigger()
+        val vm = SettingsViewModel(failingRepo, trigger, QuietHoursEvaluator(), dispatchers)
+
+        vm.effects.test {
+            vm.onAction(SettingsAction.SelectLanguage(AppLanguage.HEBREW))
+            advanceUntilIdle()
+            val effect = awaitItem()
+            assertTrue(effect is SettingsEffect.ShowSnackbar)
+            val msg = effect.message
+            assertTrue(msg is SettingsSnackbarMessage.Error)
+            assertEquals("Server unreachable", msg.message)
         }
     }
 
@@ -184,26 +245,32 @@ class SettingsViewModelTest {
     }
 
     @Test
-    fun `toggle failure updates errorMessage in uiState`() = runTest(testDispatcher) {
+    fun `toggle failure emits ShowSnackbar error effect`() = runTest(testDispatcher) {
         val failingRepo = object : SettingsRepository {
             override fun observeNotificationPreferences(): Flow<NotificationPreferences> =
                 MutableStateFlow(NotificationPreferences())
+            override fun observeAppLanguage(): Flow<AppLanguage> =
+                MutableStateFlow(AppLanguage.SYSTEM)
             override suspend fun setSkippedMealsEnabled(enabled: Boolean): Result<Unit> =
                 Result.failure(IllegalStateException("Network failure"))
             override suspend fun setHydrationAlertsEnabled(enabled: Boolean): Result<Unit> =
                 Result.failure(IllegalStateException("Network failure"))
             override suspend fun setQuietHours(quietHours: QuietHours): Result<Unit> =
                 Result.failure(IllegalStateException("Network failure"))
+            override suspend fun setAppLanguage(language: AppLanguage): Result<Unit> = Result.success(Unit)
+            override suspend fun syncSettings(): Result<Unit> = Result.success(Unit)
         }
         val trigger = FakeMockNotificationTrigger()
         val vm = SettingsViewModel(failingRepo, trigger, QuietHoursEvaluator(), dispatchers)
 
-        vm.uiState.test {
-            awaitItem() // initial
+        vm.effects.test {
             vm.onAction(SettingsAction.ToggleSkippedMeals(false))
             advanceUntilIdle()
-            val stateWithError = awaitItem()
-            assertEquals("Network failure", stateWithError.errorMessage)
+            val effect = awaitItem()
+            assertTrue(effect is SettingsEffect.ShowSnackbar)
+            val msg = effect.message
+            assertTrue(msg is SettingsSnackbarMessage.Error)
+            assertEquals("Network failure", msg.message)
         }
     }
 }

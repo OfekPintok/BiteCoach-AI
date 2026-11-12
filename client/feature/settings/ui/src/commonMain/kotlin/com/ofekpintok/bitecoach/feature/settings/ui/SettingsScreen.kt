@@ -27,10 +27,10 @@ import com.ofekpintok.bitecoach.core.designsystem.resources.settings_snackbar_in
 import com.ofekpintok.bitecoach.core.designsystem.resources.settings_snackbar_nudge_dispatched
 import com.ofekpintok.bitecoach.core.designsystem.resources.settings_snackbar_suppressed_disabled
 import com.ofekpintok.bitecoach.core.designsystem.resources.settings_snackbar_suppressed_quiet_hours
-import com.ofekpintok.bitecoach.feature.settings.presentation.CoachNotificationsUiState
 import com.ofekpintok.bitecoach.feature.settings.presentation.SettingsAction
 import com.ofekpintok.bitecoach.feature.settings.presentation.SettingsEffect
 import com.ofekpintok.bitecoach.feature.settings.presentation.SettingsSnackbarMessage
+import com.ofekpintok.bitecoach.feature.settings.presentation.SettingsUiState
 import com.ofekpintok.bitecoach.feature.settings.presentation.SettingsViewModel
 import org.jetbrains.compose.resources.getString
 import org.koin.compose.viewmodel.koinViewModel
@@ -77,7 +77,7 @@ public fun SettingsRoute(
 
 @Composable
 public fun SettingsScreen(
-    state: CoachNotificationsUiState,
+    state: SettingsUiState,
     onAction: (SettingsAction) -> Unit,
     modifier: Modifier = Modifier,
     onNavigateBack: () -> Unit = {},
@@ -100,6 +100,13 @@ public fun SettingsScreen(
                 onToggleHydrationAlerts = { onAction(SettingsAction.ToggleHydrationAlerts(it)) },
                 onOpenQuietHoursDialog = { onAction(SettingsAction.OpenQuietHoursDialog) },
                 onTriggerMockNotification = { onAction(SettingsAction.TriggerMockNotification(it)) }
+            )
+
+            Spacer(modifier = Modifier.height(24.dp))
+
+            LanguagePreferencesCard(
+                selectedLanguage = state.selectedLanguage,
+                onSelectLanguage = { onAction(SettingsAction.SelectLanguage(it)) }
             )
 
             Spacer(modifier = Modifier.height(32.dp))

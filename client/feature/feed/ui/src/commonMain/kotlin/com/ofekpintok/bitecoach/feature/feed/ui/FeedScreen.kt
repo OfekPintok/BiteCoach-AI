@@ -142,6 +142,10 @@ import com.ofekpintok.bitecoach.core.designsystem.resources.feed_hud_macro_carbs
 import com.ofekpintok.bitecoach.core.designsystem.resources.feed_hud_macro_fat
 import com.ofekpintok.bitecoach.core.designsystem.resources.feed_hud_macro_progress_format
 import com.ofekpintok.bitecoach.core.designsystem.resources.feed_hud_macro_protein
+import com.ofekpintok.bitecoach.core.designsystem.resources.feed_hydration_glass_plural
+import com.ofekpintok.bitecoach.core.designsystem.resources.feed_hydration_glass_singular
+import com.ofekpintok.bitecoach.core.designsystem.resources.feed_hydration_goal_fraction
+import com.ofekpintok.bitecoach.core.designsystem.resources.feed_hydration_toward_goal
 import com.ofekpintok.bitecoach.core.designsystem.resources.feed_input_placeholder
 import com.ofekpintok.bitecoach.core.designsystem.resources.feed_logged_kcal_delta_format
 import com.ofekpintok.bitecoach.core.designsystem.resources.feed_logged_to_slot_format
@@ -149,6 +153,8 @@ import com.ofekpintok.bitecoach.core.designsystem.resources.feed_logged_water_de
 import com.ofekpintok.bitecoach.core.designsystem.resources.feed_macro_pill_carbs
 import com.ofekpintok.bitecoach.core.designsystem.resources.feed_macro_pill_fat
 import com.ofekpintok.bitecoach.core.designsystem.resources.feed_macro_pill_protein
+import com.ofekpintok.bitecoach.core.designsystem.resources.feed_meal_hydration_glasses_format
+import com.ofekpintok.bitecoach.core.designsystem.resources.feed_meal_hydration_title
 import com.ofekpintok.bitecoach.core.designsystem.resources.feed_parse_error_dismiss
 import com.ofekpintok.bitecoach.core.designsystem.resources.feed_parse_error_title
 import com.ofekpintok.bitecoach.core.designsystem.resources.feed_readonly_banner
@@ -913,7 +919,7 @@ private fun MealHydrationRow(
                 )
                 Spacer(modifier = Modifier.width(6.dp))
                 Text(
-                    text = "Meal Hydration",
+                    text = stringResource(Res.string.feed_meal_hydration_title),
                     color = Color(0xFF0369A1),
                     fontSize = 12.sp,
                     fontWeight = FontWeight.Bold
@@ -935,10 +941,19 @@ private fun MealHydrationRow(
                 }
             }
             val glasses = HydrationConstants.glassesConsumed(animatedWaterMl)
-            val glassSuffix = if (glasses == 1.0) "glass" else "glasses"
+            val glassSuffix = if (glasses == 1.0) {
+                stringResource(Res.string.feed_hydration_glass_singular)
+            } else {
+                stringResource(Res.string.feed_hydration_glass_plural)
+            }
             val glassText = if (glasses % 1.0 == 0.0) "${glasses.toInt()}" else "$glasses"
             Text(
-                text = "$animatedWaterMl ml (~$glassText $glassSuffix)",
+                text = stringResource(
+                    Res.string.feed_meal_hydration_glasses_format,
+                    animatedWaterMl,
+                    glassText,
+                    glassSuffix
+                ),
                 color = Color(0xFF0369A1),
                 fontSize = 12.sp,
                 fontWeight = FontWeight.SemiBold
@@ -1477,9 +1492,15 @@ public fun WaterItemCard(
                     modifier = Modifier.size(15.dp)
                 )
                 Spacer(modifier = Modifier.width(5.dp))
-                val glassLabel = formatGlassDisplay(item.glassesAdded)
+                val glassSuffix = if (item.glassesAdded == 1.0) {
+                    stringResource(Res.string.feed_hydration_glass_singular)
+                } else {
+                    stringResource(Res.string.feed_hydration_glass_plural)
+                }
+                val glassCountText = if (item.glassesAdded % 1.0 == 0.0) "${item.glassesAdded.toInt()}" else "${item.glassesAdded}"
+                val glassLabel = "$glassCountText $glassSuffix"
                 Text(
-                    text = "+$glassLabel toward daily goal",
+                    text = stringResource(Res.string.feed_hydration_toward_goal, glassLabel),
                     color = BiteCoachColors.TextPrimary,
                     fontSize = 12.sp,
                     fontWeight = FontWeight.Medium
@@ -1491,7 +1512,7 @@ public fun WaterItemCard(
                 "${item.totalDayGlassesConsumed}"
             }
             Text(
-                text = "$totalLabel / ${item.glassGoal} glasses",
+                text = stringResource(Res.string.feed_hydration_goal_fraction, totalLabel, item.glassGoal),
                 color = BiteCoachColors.TextSecondary,
                 fontSize = 12.sp,
                 fontWeight = FontWeight.SemiBold
@@ -1500,14 +1521,6 @@ public fun WaterItemCard(
     }
 }
 
-private fun formatGlassDisplay(glasses: Double): String {
-    return if (glasses % 1.0 == 0.0) {
-        val count = glasses.toInt()
-        "$count glass${if (count == 1) "" else "es"}"
-    } else {
-        "$glasses glasses"
-    }
-}
 
 @Composable
 private fun MacroPillBar(

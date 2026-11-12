@@ -8,6 +8,7 @@ import com.ofekpintok.bitecoach.feature.settings.api.QuietHours
 import com.ofekpintok.bitecoach.feature.settings.domain.MockNotificationTrigger
 import com.ofekpintok.bitecoach.feature.settings.domain.QuietHoursEvaluator
 import com.ofekpintok.bitecoach.feature.settings.domain.SettingsRepository
+import kotlinx.coroutines.Job
 import kotlinx.coroutines.channels.Channel
 import kotlinx.coroutines.flow.Flow
 import kotlinx.coroutines.flow.MutableStateFlow
@@ -26,36 +27,59 @@ public class SettingsViewModel(
 ) : ViewModel() {
 
     private val isQuietHoursDialogOpen = MutableStateFlow(false)
-    private val errorMessage = MutableStateFlow<String?>(null)
+    private var languageJob: Job? = null
 
     private val _effects = Channel<SettingsEffect>(Channel.BUFFERED)
     public val effects: Flow<SettingsEffect> = _effects.receiveAsFlow()
 
-    public val uiState: StateFlow<CoachNotificationsUiState> = combine(
+    public val uiState: StateFlow<SettingsUiState> = combine(
         settingsRepository.observeNotificationPreferences(),
-        isQuietHoursDialogOpen,
-        errorMessage
-    ) { prefs, dialogOpen, error ->
-        CoachNotificationsUiState(
+        settingsRepository.observeAppLanguage(),
+        isQuietHoursDialogOpen
+    ) { prefs, language, dialogOpen ->
+        SettingsUiState(
             skippedMealsEnabled = prefs.skippedMealsEnabled,
             hydrationAlertsEnabled = prefs.hydrationAlertsEnabled,
             quietHours = prefs.quietHours,
             isQuietHoursDialogOpen = dialogOpen,
-            errorMessage = error
+            selectedLanguage = language
         )
     }.stateIn(
         scope = viewModelScope,
         started = SharingStarted.WhileSubscribed(5_000),
-        initialValue = CoachNotificationsUiState()
+        initialValue = SettingsUiState()
     )
+
+    init {
+        viewModelScope.launch(dispatcherProvider.io) {
+            settingsRepository.syncSettings()
+        }
+    }
 
     public fun onAction(action: SettingsAction) {
         when (action) {
+            is SettingsAction.SelectLanguage -> {
+                languageJob?.cancel()
+                languageJob = viewModelScope.launch(dispatcherProvider.io) {
+                    val result = settingsRepository.setAppLanguage(action.language)
+                    result.onFailure { error ->
+                        _effects.send(
+                            SettingsEffect.ShowSnackbar(
+                                SettingsSnackbarMessage.Error(error.message ?: "Failed to update language")
+                            )
+                        )
+                    }
+                }
+            }
             is SettingsAction.ToggleSkippedMeals -> {
                 viewModelScope.launch(dispatcherProvider.io) {
                     val result = settingsRepository.setSkippedMealsEnabled(action.enabled)
                     result.onFailure { error ->
-                        errorMessage.value = error.message
+                        _effects.send(
+                            SettingsEffect.ShowSnackbar(
+                                SettingsSnackbarMessage.Error(error.message ?: "Failed to update notification settings")
+                            )
+                        )
                     }
                 }
             }
@@ -63,7 +87,11 @@ public class SettingsViewModel(
                 viewModelScope.launch(dispatcherProvider.io) {
                     val result = settingsRepository.setHydrationAlertsEnabled(action.enabled)
                     result.onFailure { error ->
-                        errorMessage.value = error.message
+                        _effects.send(
+                            SettingsEffect.ShowSnackbar(
+                                SettingsSnackbarMessage.Error(error.message ?: "Failed to update notification settings")
+                            )
+                        )
                     }
                 }
             }
@@ -91,7 +119,11 @@ public class SettingsViewModel(
                             isQuietHoursDialogOpen.value = false
                         },
                         onFailure = { error ->
-                            errorMessage.value = error.message
+                            _effects.send(
+                                SettingsEffect.ShowSnackbar(
+                                    SettingsSnackbarMessage.Error(error.message ?: "Failed to save quiet hours")
+                                )
+                            )
                         }
                     )
                 }

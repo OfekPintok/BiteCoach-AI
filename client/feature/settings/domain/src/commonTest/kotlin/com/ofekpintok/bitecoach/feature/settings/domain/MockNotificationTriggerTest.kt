@@ -2,6 +2,7 @@ package com.ofekpintok.bitecoach.feature.settings.domain
 
 import com.ofekpintok.bitecoach.core.common.ClockProvider
 import com.ofekpintok.bitecoach.core.common.TimeZoneProvider
+import com.ofekpintok.bitecoach.feature.settings.api.AppLanguage
 import com.ofekpintok.bitecoach.feature.settings.api.CoachNotification
 import com.ofekpintok.bitecoach.feature.settings.api.CoachNotificationType
 import com.ofekpintok.bitecoach.feature.settings.api.NotificationNotifier
@@ -23,8 +24,11 @@ class MockNotificationTriggerTest {
         initialPrefs: NotificationPreferences = NotificationPreferences()
     ) : SettingsRepository {
         val prefsFlow = MutableStateFlow(initialPrefs)
+        val languageFlow = MutableStateFlow(AppLanguage.SYSTEM)
 
         override fun observeNotificationPreferences(): Flow<NotificationPreferences> = prefsFlow
+
+        override fun observeAppLanguage(): Flow<AppLanguage> = languageFlow
 
         override suspend fun setSkippedMealsEnabled(enabled: Boolean): Result<Unit> {
             prefsFlow.value = prefsFlow.value.copy(skippedMealsEnabled = enabled)
@@ -40,6 +44,13 @@ class MockNotificationTriggerTest {
             prefsFlow.value = prefsFlow.value.copy(quietHours = quietHours)
             return Result.success(Unit)
         }
+
+        override suspend fun setAppLanguage(language: AppLanguage): Result<Unit> {
+            languageFlow.value = language
+            return Result.success(Unit)
+        }
+
+        override suspend fun syncSettings(): Result<Unit> = Result.success(Unit)
     }
 
     private class FakeNotificationNotifier : NotificationNotifier {

@@ -1,0 +1,313 @@
+<?xml version="1.0" encoding="utf-8"?>
+<resources>
+    <!-- Navigation & Top Bar -->
+    <string name="app_title">BiteCoach AI</string>
+    <string name="daily_log_readonly_title">יומן יומי (%1$s)</string>
+    <string name="profile_and_goals_title">פרופיל ויעדים</string>
+    <string name="cd_open_drawer_menu">פתיחת תפריט</string>
+    <string name="nav_tab_log">יומן</string>
+    <string name="nav_tab_profile">פרופיל</string>
+    <string name="nav_tab_stats">נתונים</string>
+    <string name="stats_title">נתונים ורצפים</string>
+
+    <!-- Common Units -->
+    <string name="unit_kcal">קק״ל</string>
+    <string name="unit_kcal_format">%1$s קק״ל</string>
+    <string name="unit_years_short">שנ׳</string>
+    <string name="unit_cm_short">ס״מ</string>
+    <string name="unit_kg_short">ק״ג</string>
+    <string name="cd_navigate_back">חזרה</string>
+
+    <!-- Profile & Goals Screen -->
+    <string name="profile_smart_targets_title">צריך יעדים חכמים?</string>
+    <string name="profile_smart_targets_subtitle">תן לנו לחשב את קו הבסיס שלך בהתאם למדדים וליעדים שלך.</string>
+    <string name="profile_calculate_for_me">חשב עבורי</string>
+    <string name="profile_daily_budget_label">תקציב יומי</string>
+    <string name="profile_macro_split_label">חלוקת מאקרו</string>
+    <string name="profile_macro_split_total">%1$d%% סה״כ</string>
+    <string name="profile_macro_protein">חלבון</string>
+    <string name="profile_macro_carbohydrates">פחמימות</string>
+    <string name="profile_macro_fats">שומנים</string>
+    <string name="profile_macro_pct_format">%1$d%%</string>
+    <string name="profile_macro_grams_bullet_format">  •  %1$d גרם</string>
+    <string name="profile_daily_hydration_title">שתייה יומית</string>
+    <string name="profile_daily_hydration_glasses">שווה ערך ל-%1$d כוסות</string>
+    <string name="cd_decrease_water_goal">הקטנת יעד מים</string>
+    <string name="cd_increase_water_goal">הגדלת יעד מים</string>
+    <string name="profile_save_changes">שמור שינויים</string>
+    <string name="profile_continue_cta">המשך</string>
+    <string name="profile_saving">שומר...</string>
+    <string name="profile_save_footer_hint">שנה ערך כלשהו כדי לשמור. מסונכרן עם נתוני הבריאות המקומיים.</string>
+    <string name="profile_onboarding_footer_hint">בדוק את יעדי הבסיס היומיים שלך או לחץ על חשב עבורי למעלה.</string>
+    <string name="profile_error_title">לא ניתן לטעון פרופיל ויעדים</string>
+    <string name="profile_error_subtitle">בדוק את החיבור לרשת ונסה שוב.</string>
+    <string name="action_retry">נסה שוב</string>
+
+    <!-- Body Metrics & Baseline Wizard -->
+    <string name="wizard_title">מדדי גוף וקו בסיס</string>
+    <string name="cd_close_modal">סגור חלון</string>
+    <string name="wizard_sex_label">מין ביולוגי</string>
+    <string name="wizard_sex_female">נקבה</string>
+    <string name="wizard_sex_male">זכר</string>
+    <string name="wizard_sex_other">אחר</string>
+    <string name="wizard_metric_age">גיל</string>
+    <string name="wizard_metric_height">גובה</string>
+    <string name="wizard_metric_weight">משקל</string>
+    <string name="cd_decrease_metric">הפחתת %1$s</string>
+    <string name="cd_increase_metric">הגדלת %1$s</string>
+    <string name="wizard_activity_level_label">רמת פעילות</string>
+    <string name="wizard_activity_sedentary_title">יושבני</string>
+    <string name="wizard_activity_sedentary_subtitle">מעט או ללא פעילות גופנית</string>
+    <string name="wizard_activity_lightly_active_title">פעילות קלה</string>
+    <string name="wizard_activity_lightly_active_subtitle">תנועה מתונה 1–3 ימים בשבוע</string>
+    <string name="wizard_activity_moderately_active_title">פעילות בינונית</string>
+    <string name="wizard_activity_moderately_active_subtitle">אימון מתון 3–5 ימים בשבוע</string>
+    <string name="wizard_activity_very_active_title">פעיל מאוד</string>
+    <string name="wizard_activity_very_active_subtitle">אימון מאומץ 6–7 ימים בשבוע</string>
+    <string name="wizard_activity_extra_active_title">פעיל במיוחד</string>
+    <string name="wizard_activity_extra_active_subtitle">אימונים אינטנסיביים יומיומיים או עבודה פיזית</string>
+    <string name="wizard_target_objective_label">יעד מבוקש</string>
+    <string name="wizard_objective_lose">ירידה במשקל</string>
+    <string name="wizard_objective_maintain">שמירה על משקל</string>
+    <string name="wizard_objective_gain">עלייה במשקל</string>
+    <string name="wizard_apply_baseline">החל קו בסיס</string>
+
+    <!-- Onboarding 3-Step Carousel -->
+    <string name="onboarding_brand_name">BiteCoach</string>
+    <string name="onboarding_skip">דלג</string>
+    <string name="onboarding_next">הבא</string>
+    <string name="onboarding_enable_smart_nudges">הפעל תזכורות חכמות</string>
+    <string name="onboarding_maybe_later">אולי מאוחר יותר</string>
+    <string name="onboarding_active_streaks_badge">🔥 רצפים פעילים</string>
+    <string name="onboarding_step1_badge">מפענח חכם</string>
+    <string name="onboarding_step1_time">12:30</string>
+    <string name="onboarding_step1_user_bubble">&quot;אכלתי 2 ביצים ופרוסת טוסט&quot;</string>
+    <string name="onboarding_step1_item1_title">2 ביצים גדולות</string>
+    <string name="onboarding_step1_item1_macros">12 גרם חלבון • 10 גרם שומן</string>
+    <string name="onboarding_step1_item1_kcal">140 קק״ל</string>
+    <string name="onboarding_step1_item2_title">טוסט מחיטה מלאה</string>
+    <string name="onboarding_step1_item2_macros">פרוסה אחת • 15 גרם פחמימות</string>
+    <string name="onboarding_step1_item2_kcal">85 קק״ל</string>
+    <string name="onboarding_step1_saved_to_log">נשמר ביומן</string>
+    <string name="onboarding_step1_total_kcal">סה״כ: 225 קק״ל</string>
+    <string name="onboarding_step1_title">רישום ארוחות בשניות.</string>
+    <string name="onboarding_step1_subtitle">בלי חיפושים מתישים במאגרי מזון. פשוט כתוב מה אכלת בשפה חופשית ותן ל-AI לחשב את המאקרו.</string>
+    <string name="onboarding_step2_gold_days">9 ימים</string>
+    <string name="onboarding_step2_gold_label">יעד קלורי</string>
+    <string name="onboarding_step2_silver_days">5 ימים</string>
+    <string name="onboarding_step2_silver_label">שתייה</string>
+    <string name="onboarding_step2_bronze_days">14 ימים</string>
+    <string name="onboarding_step2_bronze_label">רישום באפליקציה</string>
+    <string name="onboarding_step2_chart_title">טווח קלוריות שבועי</string>
+    <string name="onboarding_step2_bullseye_badge">±15% מטרה</string>
+    <string name="onboarding_step2_target_label">1,850 קק״ל</string>
+    <string name="onboarding_step2_title">בנה רצפי ברונזה, כסף וזהב.</string>
+    <string name="onboarding_step2_subtitle">עקוב אחר מגמות שבועיות, הישאר בתוך טווח ה-±15% של המטרה, וזכה בתגי הישג.</string>
+    <string name="onboarding_step3_notif1_title">בדיקת שתייה</string>
+    <string name="onboarding_step3_notif1_time">14:30</string>
+    <string name="onboarding_step3_notif1_body">אתה בפיגור של 500 מ״ל מיעד המים היומי של 2.5 ליטר. שתה כוס מים!</string>
+    <string name="onboarding_step3_notif1_pill">+250 מ״ל נרשמו</string>
+    <string name="onboarding_step3_notif2_title">מאמן יזום</string>
+    <string name="onboarding_step3_notif2_time">13:15</string>
+    <string name="onboarding_step3_notif2_body">יום עמוס? עדיין לא רשמת ארוחת צהריים—שמור על קצב יעד החלבון שלך.</string>
+    <string name="onboarding_step3_notif2_pill">רישום מהיר לארוחת צהריים</string>
+    <string name="onboarding_step3_title">מאמן יזום תמיד איתך בכיס.</string>
+    <string name="onboarding_step3_subtitle">הפעל תזכורות חכמות כדי ש-BiteCoach יוכל להתריע על חוסר בשתייה ועל ארוחות שהוחמצו בזמן אמת.</string>
+
+    <!-- Authentication Screen -->
+    <string name="auth_welcome_title">ברוכים הבאים ל-BiteCoach AI</string>
+    <string name="auth_welcome_subtitle">מאמן התזונה החכם והאישי שלך.</string>
+    <string name="auth_tab_sign_up">הרשמה</string>
+    <string name="auth_tab_log_in">התחברות</string>
+    <string name="auth_continue_with_google">המשך באמצעות Google</string>
+    <string name="auth_or_continue_with_email">או המשך באמצעות דוא״ל</string>
+    <string name="auth_email_label">כתובת דוא״ל</string>
+    <string name="auth_email_placeholder">you@example.com</string>
+    <string name="auth_password_label">סיסמה</string>
+    <string name="auth_password_placeholder">••••••••</string>
+    <string name="auth_forgot_password">שכחת סיסמה?</string>
+    <string name="auth_password_hint">חייבת להכיל לפחות 8 תווים.</string>
+    <string name="auth_create_account_cta">יצירת חשבון</string>
+    <string name="auth_log_in_cta">התחברות</string>
+    <string name="auth_legal_footer">בהמשך השימוש, הינך מסכים לתנאי השירות ולמדיניות הפרטיות שלנו.</string>
+    <string name="auth_error_invalid_email">נא להזין כתובת דוא״ל תקינה.</string>
+    <string name="auth_error_password_too_short">הסיסמה חייבת להכיל לפחות 8 תווים.</string>
+    <string name="auth_error_generic">האימות נכשל. נא לבדוק את הפרטים ולנסות שוב.</string>
+    <string name="cd_toggle_password_visibility">החלפת מצב נראות סיסמה</string>
+
+    <!-- Daily Feed Screen -->
+    <string name="feed_hud_cals_label">קק״ל</string>
+    <string name="feed_hud_goal_slash_format">/ %1$s</string>
+    <string name="feed_hud_macro_carbs">פחמימות</string>
+    <string name="feed_hud_macro_fat">שומן</string>
+    <string name="feed_hud_macro_protein">חלבון</string>
+    <string name="feed_hud_macro_progress_format">%1$s / %2$s</string>
+    <string name="feed_hud_hydration_title">שתייה</string>
+    <string name="feed_hud_hydration_glasses_format">(%1$s מתוך %2$d כוסות)</string>
+    <string name="feed_hud_hydration_liters_format">%1$s / %2$s</string>
+    <string name="feed_hud_add_glass_button">+ כוס</string>
+    <string name="feed_meal_hydration_title">שתייה בארוחה</string>
+    <string name="feed_meal_hydration_glasses_format">%1$d מ״ל (~%2$s %3$s)</string>
+    <string name="feed_hydration_glass_singular">כוס</string>
+    <string name="feed_hydration_glass_plural">כוסות</string>
+    <string name="feed_hydration_toward_goal">+%1$s לעבר היעד היומי</string>
+    <string name="feed_hydration_goal_fraction">%1$s / %2$d כוסות</string>
+    <string name="feed_slot_today_prefix">היום • %1$s</string>
+    <string name="feed_slot_breakfast">ארוחת בוקר</string>
+    <string name="feed_slot_lunch">ארוחת צהריים</string>
+    <string name="feed_slot_afternoon_snack">ארוחת ביניים</string>
+    <string name="feed_slot_dinner">ארוחת ערב</string>
+    <string name="feed_slot_late_snack">נשנוש לילה</string>
+    <string name="feed_slot_title_breakfast">ארוחת בוקר</string>
+    <string name="feed_slot_title_lunch">ארוחת צהריים</string>
+    <string name="feed_slot_title_afternoon_snack">ארוחת ביניים</string>
+    <string name="feed_slot_title_dinner">ארוחת ערב</string>
+    <string name="feed_slot_title_late_snack">נשנוש לילה</string>
+    <string name="feed_macro_pill_protein">חלבון</string>
+    <string name="feed_macro_pill_carbs">פחמימות</string>
+    <string name="feed_macro_pill_fat">שומן</string>
+    <string name="feed_summary_title_format">סיכום %1$s</string>
+    <string name="feed_summary_kcal_unit">קק״ל</string>
+    <string name="feed_summary_macro_breakdown">פירוט מאקרו-נוטריאנטים</string>
+    <string name="feed_summary_remaining_kcal_format">%1$s קק״ל נותרו להיום</string>
+    <string name="feed_summary_edit_portions">ערוך כמויות</string>
+    <string name="feed_summary_add_note">הוסף הערה</string>
+    <string name="feed_summary_edit_note">ערוך הערה</string>
+    <string name="feed_coach_tip_badge">טיפ ממאמן יזום</string>
+    <string name="feed_logged_to_slot_format">נרשם ב%1$s</string>
+    <string name="feed_logged_kcal_delta_format">+%1$s קק״ל</string>
+    <string name="feed_logged_water_delta_format">+%1$d מ״ל</string>
+    <string name="feed_sync_pending">מסנכרן...</string>
+    <string name="feed_sync_failed_retry">הסנכרון נכשל • לחץ לניסיון חוזר</string>
+    <string name="feed_auto_saved">נשמר אוטומטית</string>
+    <string name="feed_total_energy_format">סה״כ אנרגיה: %1$s קק״ל</string>
+    <string name="feed_remaining_today_format">נותרו להיום: %1$s קק״ל</string>
+    <string name="feed_parsing_default">מנתח ארוחה...</string>
+    <string name="feed_parse_error_title">לא הצלחנו לרשום את הארוחה הזו</string>
+    <string name="feed_parse_error_dismiss">הבנתי</string>
+    <string name="feed_empty_badge">עוזר BITECOACH</string>
+    <string name="feed_empty_title">מוכנים לרשום את הארוחה שלך!</string>
+    <string name="feed_empty_subtitle">רשום את הארוחה הראשונה שלך בהקלדה למטה. דבר באופן טבעי, לדוגמה: &quot;2 ביצים מקושקשות עם טוסט אבוקדו&quot; או &quot;יוגורט יווני עם דבש&quot;.</string>
+    <string name="feed_empty_fresh_title">היום שלך מתחיל רענן</string>
+    <string name="feed_empty_fresh_subtitle">עדיין לא נרשמו ארוחות היום. ספר לי מה אכלת!</string>
+    <string name="feed_readonly_banner">צפייה ביומן קודם (%1$s) • קריאה בלבד</string>
+    <string name="feed_input_placeholder">לדוגמה: קערת שיבולת שועל עם אוכמניות...</string>
+    <string name="cd_send_meal_message">שלח רישום ארוחה</string>
+    <string name="feed_edit_portions_title">עריכת כמויות</string>
+    <string name="feed_edit_portions_subtitle">התאם משקלי פריטים בגרמים. המאקרו יחושב מחדש אוטומטית.</string>
+    <string name="feed_edit_portions_total_preview_format">סה״כ מעודכן: %1$s קק״ל</string>
+    <string name="feed_edit_portions_save">שמור כמויות</string>
+    <string name="feed_edit_portions_swipe_hint">החלק שמאלה למחיקה</string>
+    <string name="feed_edit_portions_delete_item">מחק %1$s</string>
+    <string name="feed_add_note_title">הערת ארוחה</string>
+    <string name="feed_add_note_placeholder">הוסף הקשר (למשל: אחרי אימון, מסעדה, איך הרגשת)...</string>
+    <string name="feed_add_note_counter_format">%1$d / %2$d</string>
+    <string name="feed_add_note_save">שמור הערה</string>
+
+    <!-- Quick Suggestions (Epic 4) -->
+    <string name="suggestions_quick_start_header">הצעות להתחלה מהירה</string>
+    <string name="suggestions_daily_remaining_chip">נותר להיום</string>
+    <string name="suggestions_plus_prefix">+</string>
+    <string name="suggestions_water_glass_label">כוס מים אחת</string>
+    <string name="suggestions_daily_remaining_summary_format">נותרו להיום: %1$s קק״ל • %2$d גרם חלבון • %3$d גרם פחמימות • %4$d גרם שומן • %5$d כוסות מים</string>
+
+    <!-- History Drawer (Epic 5) -->
+    <string name="history_drawer_section_header">יומנים יומיים</string>
+    <string name="history_drawer_today">היום</string>
+    <string name="history_drawer_yesterday">אתמול</string>
+    <string name="history_drawer_live_badge">חי</string>
+    <string name="history_drawer_no_meals_yet">טרם נרשמו ארוחות היום</string>
+    <string name="history_drawer_no_meals_past_day">לא נרשמו ארוחות</string>
+    <string name="history_drawer_meal_count_single">ארוחה אחת</string>
+    <string name="history_drawer_meal_count_plural">%1$d ארוחות</string>
+    <string name="history_drawer_settings">הגדרות</string>
+    <string name="history_drawer_default_user_name">חבר BiteCoach</string>
+    <string name="history_drawer_default_initials">BC</string>
+    <string name="history_drawer_date_format">%2$d ב%1$s %3$d</string>
+    <string name="month_short_1">ינו׳</string>
+    <string name="month_short_2">פבר׳</string>
+    <string name="month_short_3">מרץ</string>
+    <string name="month_short_4">אפר׳</string>
+    <string name="month_short_5">מאי</string>
+    <string name="month_short_6">יוני</string>
+    <string name="month_short_7">יולי</string>
+    <string name="month_short_8">אוג׳</string>
+    <string name="month_short_9">ספט׳</string>
+    <string name="month_short_10">אוק׳</string>
+    <string name="month_short_11">נוב׳</string>
+    <string name="month_short_12">דצמ׳</string>
+
+    <!-- Stats (Epic 6) -->
+    <string name="stats_range_7d">7 ימים</string>
+    <string name="stats_range_30d">30 ימים</string>
+    <string name="stats_metric_calories">קלוריות</string>
+    <string name="stats_metric_protein">חלבון</string>
+    <string name="stats_metric_carbs">פחמימות</string>
+    <string name="stats_metric_fat">שומן</string>
+    <string name="stats_metric_water">מים</string>
+    <string name="stats_goal_line_label">יעד: %1$s %2$s</string>
+    <string name="stats_empty_title">אין עדיין מגמות</string>
+    <string name="stats_empty_subtitle">רשום ארוחות ושתייה כדי לראות את ההתקדמות שלך לאורך זמן.</string>
+    <string name="stats_refresh_failed">לא ניתן לרענן נתונים</string>
+    <string name="stats_daily_average">ממוצע יומי: %1$s %2$s</string>
+
+    <!-- Day abbreviations -->
+    <string name="day_short_mon">ב׳</string>
+    <string name="day_short_tue">ג׳</string>
+    <string name="day_short_wed">ד׳</string>
+    <string name="day_short_thu">ה׳</string>
+    <string name="day_short_fri">ו׳</string>
+    <string name="day_short_sat">ש׳</string>
+    <string name="day_short_sun">א׳</string>
+
+    <!-- Additional Units -->
+    <string name="unit_grams">גרם</string>
+    <string name="unit_ml">מ״ל</string>
+
+    <!-- Streaks & Activity Strip (Epic 6 Slice 2) -->
+    <string name="stats_activity_strip_title">פעילות ב-7 הימים האחרונים</string>
+    <string name="stats_streaks_header">רצפים</string>
+    <string name="stats_streak_gold_title">יעד קלורי</string>
+    <string name="stats_streak_silver_title">שתייה</string>
+    <string name="stats_streak_bronze_title">רישום באפליקציה</string>
+    <string name="stats_streak_days_count">%1$d ימים</string>
+    <string name="stats_streak_best_count">שיא: %1$d</string>
+    <string name="stats_streak_today_done">הושלם היום</string>
+    <string name="stats_streak_in_progress">בתהליך</string>
+
+    <!-- Achievements & Badges (Epic 6 Slice 3) -->
+    <string name="stats_badges_header">הישגים</string>
+    <string name="stats_badge_progress_format">%1$d/%2$d</string>
+    <string name="stats_badge_unlocked_label">נפתח</string>
+
+    <!-- Settings (Epic 7 Slice 1) -->
+    <string name="settings_title">הגדרות</string>
+    <string name="settings_section_proactive_coach">התראות מאמן יזומות</string>
+    <string name="settings_skipped_meals_title">תזכורות לארוחות שהוחמצו</string>
+    <string name="settings_skipped_meals_subtitle">התראה אם לא נרשם מזון מעל 4 שעות</string>
+    <string name="settings_hydration_alerts_title">תזכורות שתייה</string>
+    <string name="settings_hydration_alerts_subtitle">תזכורת כשמפגרים אחרי יעד המים היומי</string>
+    <string name="settings_quiet_hours_title">שעות שקט</string>
+    <string name="settings_quiet_hours_subtitle">השהיית כל ההתראות היזומות</string>
+    <string name="settings_quiet_hours_format">%1$s – %2$s</string>
+    <string name="settings_quiet_hours_dialog_title">הגדרת שעות שקט</string>
+    <string name="settings_quiet_hours_start_label">שעת התחלה</string>
+    <string name="settings_quiet_hours_end_label">שעת סיום</string>
+    <string name="settings_save">שמירה</string>
+    <string name="settings_cancel">ביטול</string>
+    <string name="settings_test_nudge_skipped">בדיקת התראת ארוחה</string>
+    <string name="settings_test_nudge_hydration">בדיקת התראת שתייה</string>
+    <string name="settings_snackbar_invalid_time_format">פורמט שעה לא תקין (HH:mm)</string>
+    <string name="settings_snackbar_nudge_dispatched">התראה יזומה נשלחה</string>
+    <string name="settings_snackbar_suppressed_disabled">ההתראה בוטלה: המתג כבוי</string>
+    <string name="settings_snackbar_suppressed_quiet_hours">ההתראה בוטלה: שעות שקט פעילות</string>
+    <string name="settings_snackbar_generic_error">שגיאה: %1$s</string>
+
+    <!-- Settings (Epic 7 Slice 2: Language Preferences) -->
+    <string name="settings_section_language">שפת האפליקציה והמאמן</string>
+    <string name="settings_language_subtitle">בחר את השפה המועדפת לניווט ותובנות המאמן</string>
+    <string name="settings_language_system">מערכת</string>
+    <string name="settings_language_english">English</string>
+    <string name="settings_language_hebrew">עברית</string>
+</resources>
+

@@ -1,11 +1,13 @@
 package com.ofekpintok.bitecoach.feature.settings.data
 
 import com.ofekpintok.bitecoach.core.datastore.PreferencesStore
+import com.ofekpintok.bitecoach.feature.settings.api.AppLanguage
 import com.ofekpintok.bitecoach.feature.settings.api.NotificationPreferences
 import com.ofekpintok.bitecoach.feature.settings.api.QuietHours
 import kotlinx.coroutines.flow.Flow
 import kotlinx.coroutines.flow.combine
 import kotlinx.coroutines.flow.distinctUntilChanged
+import kotlinx.coroutines.flow.map
 
 public class SettingsLocalDataSource(
     private val preferencesStore: PreferencesStore
@@ -26,6 +28,19 @@ public class SettingsLocalDataSource(
         )
     }.distinctUntilChanged()
 
+    public fun observeAppLanguage(): Flow<AppLanguage> =
+        preferencesStore.observeString(KEY_APP_LANGUAGE).map { code ->
+            when (code) {
+                AppLanguage.ENGLISH.code -> AppLanguage.ENGLISH
+                AppLanguage.HEBREW.code -> AppLanguage.HEBREW
+                else -> AppLanguage.SYSTEM
+            }
+        }.distinctUntilChanged()
+
+    public suspend fun setAppLanguage(language: AppLanguage) {
+        preferencesStore.putString(KEY_APP_LANGUAGE, language.code)
+    }
+
     public suspend fun setSkippedMealsEnabled(enabled: Boolean) {
         preferencesStore.putString(KEY_SKIPPED_MEALS_ENABLED, enabled.toString())
     }
@@ -39,11 +54,33 @@ public class SettingsLocalDataSource(
         preferencesStore.putString(KEY_QUIET_HOURS_END, quietHours.endTime)
     }
 
+    public suspend fun applyRemoteSettings(
+        languageCode: String?,
+        preferencesDto: NotificationPreferencesDto?
+    ) {
+        if (languageCode != null) {
+            preferencesStore.putString(KEY_APP_LANGUAGE, languageCode)
+        }
+        if (preferencesDto != null) {
+            preferencesDto.skippedMealsEnabled?.let {
+                preferencesStore.putString(KEY_SKIPPED_MEALS_ENABLED, it.toString())
+            }
+            preferencesDto.hydrationAlertsEnabled?.let {
+                preferencesStore.putString(KEY_HYDRATION_ALERTS_ENABLED, it.toString())
+            }
+            preferencesDto.quietHours?.let {
+                preferencesStore.putString(KEY_QUIET_HOURS_START, it.startTime)
+                preferencesStore.putString(KEY_QUIET_HOURS_END, it.endTime)
+            }
+        }
+    }
+
     public suspend fun clearSettings() {
         preferencesStore.remove(KEY_SKIPPED_MEALS_ENABLED)
         preferencesStore.remove(KEY_HYDRATION_ALERTS_ENABLED)
         preferencesStore.remove(KEY_QUIET_HOURS_START)
         preferencesStore.remove(KEY_QUIET_HOURS_END)
+        preferencesStore.remove(KEY_APP_LANGUAGE)
     }
 
     public companion object {
@@ -51,5 +88,6 @@ public class SettingsLocalDataSource(
         public const val KEY_HYDRATION_ALERTS_ENABLED: String = "settings_hydration_alerts_enabled_v1"
         public const val KEY_QUIET_HOURS_START: String = "settings_quiet_hours_start_v1"
         public const val KEY_QUIET_HOURS_END: String = "settings_quiet_hours_end_v1"
+        public const val KEY_APP_LANGUAGE: String = "settings_app_language_v1"
     }
 }

@@ -4,7 +4,14 @@ import kotlinx.serialization.Serializable
 
 @Serializable
 public data class PatchUserSettingsRequestDto(
-    val notificationPreferences: NotificationPreferencesDto? = null
+    val notificationPreferences: NotificationPreferencesDto? = null,
+    val language: String? = null
+)
+
+@Serializable
+public data class UserSettingsResponseDto(
+    val notificationPreferences: NotificationPreferencesDto? = null,
+    val language: String? = null
 )
 
 @Serializable

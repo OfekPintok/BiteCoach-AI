@@ -1,5 +1,6 @@
 package com.ofekpintok.bitecoach.feature.settings.data.di
 
+import com.ofekpintok.bitecoach.feature.settings.api.LanguagePreferenceProvider
 import com.ofekpintok.bitecoach.feature.settings.api.NotificationNotifier
 import com.ofekpintok.bitecoach.feature.settings.api.SettingsCacheCleaner
 import com.ofekpintok.bitecoach.feature.settings.data.DefaultNotificationContentProvider
@@ -17,6 +18,7 @@ public val settingsDataModule: Module = module {
     single { SettingsLocalDataSource(get()) }
     single { SettingsRemoteDataSource(get()) }
     single<SettingsRepository> { SettingsRepositoryImpl(get(), get()) }
+    single<LanguagePreferenceProvider> { get<SettingsRepository>() }
     single<SettingsCacheCleaner> {
         val local = get<SettingsLocalDataSource>()
         SettingsCacheCleaner { local.clearSettings() }

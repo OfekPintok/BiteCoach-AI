@@ -1,16 +1,19 @@
 package com.ofekpintok.bitecoach.feature.settings.domain
 
+import com.ofekpintok.bitecoach.feature.settings.api.AppLanguage
 import com.ofekpintok.bitecoach.feature.settings.api.CoachNotificationType
+import com.ofekpintok.bitecoach.feature.settings.api.LanguagePreferenceProvider
 import com.ofekpintok.bitecoach.feature.settings.api.NotificationPreferences
 import com.ofekpintok.bitecoach.feature.settings.api.NotificationTriggerOutcome
 import com.ofekpintok.bitecoach.feature.settings.api.QuietHours
 import kotlinx.coroutines.flow.Flow
 
-public interface SettingsRepository {
+public interface SettingsRepository : LanguagePreferenceProvider {
     public fun observeNotificationPreferences(): Flow<NotificationPreferences>
     public suspend fun setSkippedMealsEnabled(enabled: Boolean): Result<Unit>
     public suspend fun setHydrationAlertsEnabled(enabled: Boolean): Result<Unit>
     public suspend fun setQuietHours(quietHours: QuietHours): Result<Unit>
+    public suspend fun setAppLanguage(language: AppLanguage): Result<Unit>
 }
 
 public interface MockNotificationTrigger {
