@@ -42,8 +42,14 @@ import com.ofekpintok.bitecoach.core.designsystem.BcCard
 import com.ofekpintok.bitecoach.core.designsystem.BiteCoachColors
 import com.ofekpintok.bitecoach.core.designsystem.resources.Res
 import com.ofekpintok.bitecoach.core.designsystem.resources.action_retry
+import com.ofekpintok.bitecoach.core.designsystem.resources.stats_badge_calorie_3d_desc
+import com.ofekpintok.bitecoach.core.designsystem.resources.stats_badge_calorie_3d_title
 import com.ofekpintok.bitecoach.core.designsystem.resources.stats_badge_progress_format
+import com.ofekpintok.bitecoach.core.designsystem.resources.stats_badge_streak_7d_desc
+import com.ofekpintok.bitecoach.core.designsystem.resources.stats_badge_streak_7d_title
 import com.ofekpintok.bitecoach.core.designsystem.resources.stats_badge_unlocked_label
+import com.ofekpintok.bitecoach.core.designsystem.resources.stats_badge_water_5d_desc
+import com.ofekpintok.bitecoach.core.designsystem.resources.stats_badge_water_5d_title
 import com.ofekpintok.bitecoach.core.designsystem.resources.stats_badges_header
 import com.ofekpintok.bitecoach.core.designsystem.resources.stats_daily_average
 import com.ofekpintok.bitecoach.core.designsystem.resources.stats_empty_subtitle
@@ -615,6 +621,22 @@ private fun BadgesSection(
 }
 
 @Composable
+private fun localizedBadgeTitle(badge: BadgeUiModel): String = when (badge.id) {
+    "streak_7d" -> stringResource(Res.string.stats_badge_streak_7d_title)
+    "water_5d" -> stringResource(Res.string.stats_badge_water_5d_title)
+    "calorie_3d" -> stringResource(Res.string.stats_badge_calorie_3d_title)
+    else -> badge.title
+}
+
+@Composable
+private fun localizedBadgeDescription(badge: BadgeUiModel): String = when (badge.id) {
+    "streak_7d" -> stringResource(Res.string.stats_badge_streak_7d_desc)
+    "water_5d" -> stringResource(Res.string.stats_badge_water_5d_desc)
+    "calorie_3d" -> stringResource(Res.string.stats_badge_calorie_3d_desc)
+    else -> badge.description
+}
+
+@Composable
 private fun MetallicPillBadge(
     badge: BadgeUiModel,
     modifier: Modifier = Modifier,
@@ -693,13 +715,13 @@ private fun MetallicPillBadge(
                 verticalArrangement = Arrangement.spacedBy(2.dp),
             ) {
                 Text(
-                    text = badge.title,
+                    text = localizedBadgeTitle(badge),
                     fontSize = 14.sp,
                     fontWeight = FontWeight.Bold,
                     color = BiteCoachColors.TextPrimary,
                 )
                 Text(
-                    text = badge.description,
+                    text = localizedBadgeDescription(badge),
                     fontSize = 12.sp,
                     fontWeight = FontWeight.Normal,
                     color = BiteCoachColors.TextSecondary,

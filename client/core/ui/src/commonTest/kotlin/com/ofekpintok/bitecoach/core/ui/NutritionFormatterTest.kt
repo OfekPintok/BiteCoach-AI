@@ -22,6 +22,13 @@ class NutritionFormatterTest {
     }
 
     @Test
+    fun formatGramsWithHebrewUnit() {
+        assertEquals("200 גרם", NutritionFormatter.formatGrams(200.0, "גרם"))
+        assertEquals("0.4 גרם", NutritionFormatter.formatGrams(0.4, "גרם"))
+        assertEquals("1.1 גרם", NutritionFormatter.formatGrams(1.1, "גרם"))
+    }
+
+    @Test
     fun formatWaterLitersFormatsToLiters() {
         assertEquals("1.5L", NutritionFormatter.formatWaterLiters(1500))
         assertEquals("1.8L", NutritionFormatter.formatWaterLiters(1800))

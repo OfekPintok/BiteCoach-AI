@@ -137,14 +137,14 @@
 
     <!-- Daily Feed Screen -->
     <string name="feed_hud_cals_label">קק״ל</string>
-    <string name="feed_hud_goal_slash_format">/ %1$s</string>
+    <string name="feed_hud_goal_slash_format">&#x200E;/ %1$s</string>
     <string name="feed_hud_macro_carbs">פחמימות</string>
     <string name="feed_hud_macro_fat">שומן</string>
     <string name="feed_hud_macro_protein">חלבון</string>
-    <string name="feed_hud_macro_progress_format">%1$s / %2$s</string>
+    <string name="feed_hud_macro_progress_format">&#x200E;%1$s / %2$s</string>
     <string name="feed_hud_hydration_title">שתייה</string>
     <string name="feed_hud_hydration_glasses_format">(%1$s מתוך %2$d כוסות)</string>
-    <string name="feed_hud_hydration_liters_format">%1$s / %2$s</string>
+    <string name="feed_hud_hydration_liters_format">&#x200E;%1$s / %2$s</string>
     <string name="feed_hud_add_glass_button">+ כוס</string>
     <string name="feed_meal_hydration_title">שתייה בארוחה</string>
     <string name="feed_meal_hydration_glasses_format">%1$d מ״ל (~%2$s %3$s)</string>
@@ -277,8 +277,14 @@
 
     <!-- Achievements & Badges (Epic 6 Slice 3) -->
     <string name="stats_badges_header">הישגים</string>
-    <string name="stats_badge_progress_format">%1$d/%2$d</string>
+    <string name="stats_badge_progress_format">&#x200E;%1$d/%2$d</string>
     <string name="stats_badge_unlocked_label">נפתח</string>
+    <string name="stats_badge_streak_7d_title">7 ימי תיעוד</string>
+    <string name="stats_badge_streak_7d_desc">תיעוד ארוחות 7 ימים ברציפות</string>
+    <string name="stats_badge_water_5d_title">גיבור השתייה</string>
+    <string name="stats_badge_water_5d_desc">עמידה ביעד המים 5 ימים ברציפות</string>
+    <string name="stats_badge_calorie_3d_title">מאסטר קלוריות</string>
+    <string name="stats_badge_calorie_3d_desc">שמירה על יעד הקלוריות 3 ימים ברציפות</string>
 
     <!-- Settings (Epic 7 Slice 1) -->
     <string name="settings_title">הגדרות</string>

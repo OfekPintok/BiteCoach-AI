@@ -20,15 +20,16 @@ public object NutritionFormatter {
         return "$sign$grouped"
     }
 
-    public fun formatGrams(grams: Double): String {
+    public fun formatGrams(grams: Double, unit: String = "g"): String {
         val tenths = (grams * 10.0).roundToInt()
-        return if (tenths % 10 == 0) {
-            "${tenths / 10}g"
+        val num = if (tenths % 10 == 0) {
+            "${tenths / 10}"
         } else {
             val whole = tenths / 10
             val frac = abs(tenths % 10)
-            "$whole.${frac}g"
+            "$whole.$frac"
         }
+        return if (unit == "g") "$num$unit" else "$num $unit"
     }
 
     public fun formatWaterLiters(waterMl: Int): String {

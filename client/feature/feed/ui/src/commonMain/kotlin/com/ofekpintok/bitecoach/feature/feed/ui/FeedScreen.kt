@@ -142,6 +142,7 @@ import com.ofekpintok.bitecoach.core.designsystem.resources.feed_hud_macro_carbs
 import com.ofekpintok.bitecoach.core.designsystem.resources.feed_hud_macro_fat
 import com.ofekpintok.bitecoach.core.designsystem.resources.feed_hud_macro_progress_format
 import com.ofekpintok.bitecoach.core.designsystem.resources.feed_hud_macro_protein
+import com.ofekpintok.bitecoach.core.designsystem.resources.unit_grams
 import com.ofekpintok.bitecoach.core.designsystem.resources.feed_hydration_glass_plural
 import com.ofekpintok.bitecoach.core.designsystem.resources.feed_hydration_glass_singular
 import com.ofekpintok.bitecoach.core.designsystem.resources.feed_hydration_goal_fraction
@@ -712,11 +713,13 @@ private fun HudMacroBarRow(
                     fontWeight = FontWeight.Bold
                 )
             }
+            val unitGrams = stringResource(Res.string.unit_grams)
+            val goalFormatted = NutritionFormatter.formatGrams(goalGrams, unitGrams)
             Text(
                 text = stringResource(
                     Res.string.feed_hud_macro_progress_format,
                     consumedGrams.roundToInt().toString(),
-                    "${goalGrams.roundToInt()}g"
+                    goalFormatted
                 ),
                 color = BiteCoachColors.TextSecondary,
                 fontSize = 11.sp,
@@ -1247,21 +1250,22 @@ public fun UnifiedMealCard(
             modifier = Modifier.fillMaxWidth(),
             horizontalArrangement = Arrangement.spacedBy(8.dp)
         ) {
+            val unitGrams = stringResource(Res.string.unit_grams)
             MacroPillBox(
                 label = stringResource(Res.string.feed_macro_pill_carbs),
-                value = NutritionFormatter.formatGrams(item.totals.carbsGrams),
+                value = NutritionFormatter.formatGrams(item.totals.carbsGrams, unitGrams),
                 labelColor = Color(0xFF92400E),
                 modifier = Modifier.weight(1f)
             )
             MacroPillBox(
                 label = stringResource(Res.string.feed_macro_pill_fat),
-                value = NutritionFormatter.formatGrams(item.totals.fatGrams),
+                value = NutritionFormatter.formatGrams(item.totals.fatGrams, unitGrams),
                 labelColor = StitchCarbsRed,
                 modifier = Modifier.weight(1f)
             )
             MacroPillBox(
                 label = stringResource(Res.string.feed_macro_pill_protein),
-                value = NutritionFormatter.formatGrams(item.totals.proteinGrams),
+                value = NutritionFormatter.formatGrams(item.totals.proteinGrams, unitGrams),
                 labelColor = StitchProteinViolet,
                 modifier = Modifier.weight(1f)
             )
@@ -1379,21 +1383,22 @@ public fun FoodItemCard(
             modifier = Modifier.fillMaxWidth(),
             horizontalArrangement = Arrangement.spacedBy(8.dp)
         ) {
+            val unitGrams = stringResource(Res.string.unit_grams)
             MacroPillBox(
                 label = stringResource(Res.string.feed_macro_pill_protein),
-                value = NutritionFormatter.formatGrams(item.macros.proteinGrams),
+                value = NutritionFormatter.formatGrams(item.macros.proteinGrams, unitGrams),
                 labelColor = StitchProteinViolet,
                 modifier = Modifier.weight(1f)
             )
             MacroPillBox(
                 label = stringResource(Res.string.feed_macro_pill_carbs),
-                value = NutritionFormatter.formatGrams(item.macros.carbsGrams),
+                value = NutritionFormatter.formatGrams(item.macros.carbsGrams, unitGrams),
                 labelColor = Color(0xFF92400E),
                 modifier = Modifier.weight(1f)
             )
             MacroPillBox(
                 label = stringResource(Res.string.feed_macro_pill_fat),
-                value = NutritionFormatter.formatGrams(item.macros.fatGrams),
+                value = NutritionFormatter.formatGrams(item.macros.fatGrams, unitGrams),
                 labelColor = StitchCarbsRed,
                 modifier = Modifier.weight(1f)
             )
@@ -1535,6 +1540,7 @@ private fun MacroPillBar(
         color = BiteCoachColors.SurfaceWhite,
         border = BorderStroke(1.dp, BiteCoachColors.BorderSlate)
     ) {
+        val unitGrams = stringResource(Res.string.unit_grams)
         Row(
             modifier = Modifier.padding(horizontal = 10.dp, vertical = 4.dp),
             verticalAlignment = Alignment.CenterVertically,
@@ -1542,7 +1548,7 @@ private fun MacroPillBar(
         ) {
             MacroItem(
                 dotColor = StitchProteinViolet,
-                gramsText = NutritionFormatter.formatGrams(proteinGrams),
+                gramsText = NutritionFormatter.formatGrams(proteinGrams, unitGrams),
                 label = "P"
             )
             Box(
@@ -1553,7 +1559,7 @@ private fun MacroPillBar(
             )
             MacroItem(
                 dotColor = StitchCarbsRed,
-                gramsText = NutritionFormatter.formatGrams(carbsGrams),
+                gramsText = NutritionFormatter.formatGrams(carbsGrams, unitGrams),
                 label = "C"
             )
             Box(
@@ -1564,7 +1570,7 @@ private fun MacroPillBar(
             )
             MacroItem(
                 dotColor = StitchFatEmerald,
-                gramsText = NutritionFormatter.formatGrams(fatGrams),
+                gramsText = NutritionFormatter.formatGrams(fatGrams, unitGrams),
                 label = "F"
             )
         }
@@ -1715,21 +1721,22 @@ public fun MealSummaryCard(
             modifier = Modifier.fillMaxWidth(),
             horizontalArrangement = Arrangement.spacedBy(8.dp)
         ) {
+            val unitGrams = stringResource(Res.string.unit_grams)
             MacroPillBox(
                 label = stringResource(Res.string.feed_macro_pill_carbs),
-                value = NutritionFormatter.formatGrams(item.totals.carbsGrams),
+                value = NutritionFormatter.formatGrams(item.totals.carbsGrams, unitGrams),
                 labelColor = Color(0xFF92400E),
                 modifier = Modifier.weight(1f)
             )
             MacroPillBox(
                 label = stringResource(Res.string.feed_macro_pill_fat),
-                value = NutritionFormatter.formatGrams(item.totals.fatGrams),
+                value = NutritionFormatter.formatGrams(item.totals.fatGrams, unitGrams),
                 labelColor = StitchCarbsRed,
                 modifier = Modifier.weight(1f)
             )
             MacroPillBox(
                 label = stringResource(Res.string.feed_macro_pill_protein),
-                value = NutritionFormatter.formatGrams(item.totals.proteinGrams),
+                value = NutritionFormatter.formatGrams(item.totals.proteinGrams, unitGrams),
                 labelColor = StitchProteinViolet,
                 modifier = Modifier.weight(1f)
             )
@@ -2559,10 +2566,11 @@ private fun EditPortionsSheet(
                         fontSize = 14.sp,
                         fontWeight = FontWeight.Bold
                     )
+                    val unitGrams = stringResource(Res.string.unit_grams)
                     Text(
-                        text = "${NutritionFormatter.formatGrams(state.previewTotals.proteinGrams)} P • " +
-                            "${NutritionFormatter.formatGrams(state.previewTotals.carbsGrams)} C • " +
-                            "${NutritionFormatter.formatGrams(state.previewTotals.fatGrams)} F",
+                        text = "${NutritionFormatter.formatGrams(state.previewTotals.proteinGrams, unitGrams)} P • " +
+                            "${NutritionFormatter.formatGrams(state.previewTotals.carbsGrams, unitGrams)} C • " +
+                            "${NutritionFormatter.formatGrams(state.previewTotals.fatGrams, unitGrams)} F",
                         color = StitchDarkEmerald,
                         fontSize = 12.sp,
                         fontWeight = FontWeight.SemiBold
@@ -2703,9 +2711,10 @@ private fun EditPortionItemRow(
                             overflow = TextOverflow.Ellipsis
                         )
                         Spacer(modifier = Modifier.height(2.dp))
+                        val unitGrams = stringResource(Res.string.unit_grams)
                         Text(
                             text = "${NutritionFormatter.formatCalories(item.previewMacros.calories)} kcal • " +
-                                "${NutritionFormatter.formatGrams(item.previewMacros.proteinGrams)} P",
+                                "${NutritionFormatter.formatGrams(item.previewMacros.proteinGrams, unitGrams)} P",
                             color = BiteCoachColors.TextSecondary,
                             fontSize = 12.sp
                         )
