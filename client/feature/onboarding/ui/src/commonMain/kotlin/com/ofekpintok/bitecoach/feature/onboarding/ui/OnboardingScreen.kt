@@ -1,7 +1,10 @@
 package com.ofekpintok.bitecoach.feature.onboarding.ui
 
+import androidx.compose.animation.AnimatedVisibility
 import androidx.compose.animation.animateColorAsState
 import androidx.compose.animation.core.animateDpAsState
+import androidx.compose.animation.fadeIn
+import androidx.compose.animation.fadeOut
 import androidx.compose.foundation.BorderStroke
 import androidx.compose.foundation.Canvas
 import androidx.compose.foundation.background
@@ -176,13 +179,14 @@ public fun OnboardingScreen(
                 modifier = Modifier
                     .fillMaxSize()
                     .padding(horizontal = 24.dp, vertical = verticalEdgePadding),
-                verticalArrangement = Arrangement.SpaceBetween,
             ) {
                 // Top Bar
                 OnboardingTopBar(
                     showSkipButton = state.showSkipButton,
                     onSkip = { onAction(OnboardingAction.SkipToEnd) },
                 )
+
+                Spacer(modifier = Modifier.height(8.dp))
 
                 // Center Pager: Hero Visual Card scales with screen height + Typography anchored below
                 HorizontalPager(
@@ -221,7 +225,7 @@ private fun OnboardingTopBar(
     Row(
         modifier = Modifier
             .fillMaxWidth()
-            .padding(bottom = 8.dp),
+            .height(OnboardingLayoutPolicy.TOP_BAR_HEIGHT_DP.dp),
         horizontalArrangement = Arrangement.SpaceBetween,
         verticalAlignment = Alignment.CenterVertically,
     ) {
@@ -241,7 +245,11 @@ private fun OnboardingTopBar(
             )
         }
 
-        if (showSkipButton) {
+        AnimatedVisibility(
+            visible = showSkipButton,
+            enter = fadeIn(),
+            exit = fadeOut(),
+        ) {
             SkipPillButton(onClick = onSkip)
         }
     }

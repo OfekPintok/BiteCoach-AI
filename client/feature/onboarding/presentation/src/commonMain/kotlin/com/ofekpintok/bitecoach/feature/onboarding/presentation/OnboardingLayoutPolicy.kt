@@ -1,6 +1,7 @@
 package com.ofekpintok.bitecoach.feature.onboarding.presentation
 
 public object OnboardingLayoutPolicy {
+    public const val TOP_BAR_HEIGHT_DP: Float = 48f
     public const val PRIMARY_BUTTON_HEIGHT_DP: Float = 54f
     public const val SECONDARY_BUTTON_HEIGHT_DP: Float = 44f
     public const val DOTS_HEIGHT_DP: Float = 8f

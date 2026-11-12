@@ -19,6 +19,11 @@ class OnboardingLayoutPolicyTest {
     }
 
     @Test
+    fun `topBarHeightDp is invariant and provides sufficient touch target height`() {
+        assertEquals(48f, OnboardingLayoutPolicy.TOP_BAR_HEIGHT_DP)
+    }
+
+    @Test
     fun `maxAllowedBarHeightDp enforces separation from target label zone`() {
         val chartHeight = 84f
         val maxBar = OnboardingLayoutPolicy.maxAllowedBarHeightDp(chartHeight)
