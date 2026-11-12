@@ -11,8 +11,10 @@ import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.BoxWithConstraints
 import androidx.compose.foundation.layout.Column
+import androidx.compose.foundation.layout.IntrinsicSize
 import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.Spacer
+import androidx.compose.foundation.layout.fillMaxHeight
 import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.height
@@ -44,6 +46,7 @@ import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.graphics.PathEffect
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.style.TextAlign
+import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.tooling.preview.Preview
 import androidx.compose.ui.unit.Dp
 import androidx.compose.ui.unit.dp
@@ -51,6 +54,7 @@ import androidx.compose.ui.unit.sp
 import com.ofekpintok.bitecoach.core.designsystem.BiteCoachCookieLogo
 import com.ofekpintok.bitecoach.core.designsystem.BiteCoachIcons
 import com.ofekpintok.bitecoach.core.designsystem.BiteCoachTheme
+import com.ofekpintok.bitecoach.feature.onboarding.presentation.OnboardingLayoutPolicy
 import com.ofekpintok.bitecoach.core.designsystem.resources.Res
 import com.ofekpintok.bitecoach.core.designsystem.resources.onboarding_active_streaks_badge
 import com.ofekpintok.bitecoach.core.designsystem.resources.onboarding_brand_name
@@ -176,7 +180,6 @@ public fun OnboardingScreen(
             ) {
                 // Top Bar
                 OnboardingTopBar(
-                    currentStep = state.currentStep,
                     showSkipButton = state.showSkipButton,
                     onSkip = { onAction(OnboardingAction.SkipToEnd) },
                 )
@@ -212,7 +215,6 @@ public fun OnboardingScreen(
 
 @Composable
 private fun OnboardingTopBar(
-    currentStep: Int,
     showSkipButton: Boolean,
     onSkip: () -> Unit,
 ) {
@@ -227,38 +229,19 @@ private fun OnboardingTopBar(
             verticalAlignment = Alignment.CenterVertically,
             horizontalArrangement = Arrangement.spacedBy(10.dp),
         ) {
-            BiteCoachCookieLogo(size = 34.dp)
+            BiteCoachCookieLogo(size = 32.dp)
             Text(
                 text = stringResource(Res.string.onboarding_brand_name),
                 color = StitchOnSurface,
-                fontSize = 19.sp,
+                fontSize = 18.sp,
                 fontWeight = FontWeight.Bold,
+                maxLines = 1,
+                softWrap = false,
+                overflow = TextOverflow.Ellipsis,
             )
         }
 
-        if (currentStep == 1) {
-            Row(
-                horizontalArrangement = Arrangement.spacedBy(8.dp),
-                verticalAlignment = Alignment.CenterVertically,
-            ) {
-                Surface(
-                    shape = RoundedCornerShape(999.dp),
-                    color = Color(0xFFFFFBEB),
-                    border = BorderStroke(1.dp, Color(0xFFFDE68A)),
-                ) {
-                    Text(
-                        text = stringResource(Res.string.onboarding_active_streaks_badge),
-                        color = Color(0xFFB45309),
-                        fontSize = 12.sp,
-                        fontWeight = FontWeight.Bold,
-                        modifier = Modifier.padding(horizontal = 10.dp, vertical = 4.dp),
-                    )
-                }
-                if (showSkipButton) {
-                    SkipPillButton(onClick = onSkip)
-                }
-            }
-        } else if (showSkipButton) {
+        if (showSkipButton) {
             SkipPillButton(onClick = onSkip)
         }
     }
@@ -270,13 +253,16 @@ private fun SkipPillButton(onClick: () -> Unit) {
         modifier = Modifier
             .clip(RoundedCornerShape(999.dp))
             .clickable(onClick = onClick)
-            .padding(horizontal = 10.dp, vertical = 4.dp),
+            .padding(horizontal = 12.dp, vertical = 6.dp),
     ) {
         Text(
             text = stringResource(Res.string.onboarding_skip),
             color = StitchOnSurfaceVariant.copy(alpha = 0.75f),
             fontSize = 14.sp,
             fontWeight = FontWeight.SemiBold,
+            maxLines = 1,
+            softWrap = false,
+            overflow = TextOverflow.Ellipsis,
         )
     }
 }
@@ -511,6 +497,7 @@ private fun OnboardingFoodPreviewRow(
             Row(
                 verticalAlignment = Alignment.CenterVertically,
                 horizontalArrangement = Arrangement.spacedBy(12.dp),
+                modifier = Modifier.weight(1f, fill = false),
             ) {
                 Box(
                     modifier = Modifier
@@ -528,14 +515,21 @@ private fun OnboardingFoodPreviewRow(
                         color = StitchOnSurface,
                         fontSize = 14.sp,
                         fontWeight = FontWeight.Bold,
+                        maxLines = 1,
+                        softWrap = false,
+                        overflow = TextOverflow.Ellipsis,
                     )
                     Text(
                         text = macros,
                         color = StitchOnSurfaceVariant,
                         fontSize = 12.sp,
+                        maxLines = 1,
+                        softWrap = false,
+                        overflow = TextOverflow.Ellipsis,
                     )
                 }
             }
+            Spacer(modifier = Modifier.width(8.dp))
             Box(
                 modifier = Modifier
                     .clip(RoundedCornerShape(8.dp))
@@ -547,6 +541,8 @@ private fun OnboardingFoodPreviewRow(
                     color = StitchPrimaryDarkGreen,
                     fontSize = 13.sp,
                     fontWeight = FontWeight.Bold,
+                    maxLines = 1,
+                    softWrap = false,
                 )
             }
         }
@@ -593,6 +589,30 @@ private fun StreaksAndProgressStep(isTallScreen: Boolean) {
                         .padding(cardPadding),
                     verticalArrangement = Arrangement.spacedBy(cardSpacing),
                 ) {
+                    // Milestone Badge Header
+                    Row(
+                        modifier = Modifier.fillMaxWidth(),
+                        horizontalArrangement = Arrangement.Start,
+                        verticalAlignment = Alignment.CenterVertically,
+                    ) {
+                        Surface(
+                            shape = RoundedCornerShape(999.dp),
+                            color = Color(0xFFFFFBEB),
+                            border = BorderStroke(1.dp, Color(0xFFFDE68A)),
+                        ) {
+                            Text(
+                                text = stringResource(Res.string.onboarding_active_streaks_badge),
+                                color = Color(0xFFB45309),
+                                fontSize = 12.sp,
+                                fontWeight = FontWeight.Bold,
+                                modifier = Modifier.padding(horizontal = 10.dp, vertical = 4.dp),
+                                maxLines = 1,
+                                softWrap = false,
+                                overflow = TextOverflow.Ellipsis,
+                            )
+                        }
+                    }
+
                     // 3-Tier Streak Cards
                     Row(
                         modifier = Modifier.fillMaxWidth(),
@@ -651,6 +671,9 @@ private fun StreaksAndProgressStep(isTallScreen: Boolean) {
                                     color = StitchOnSurfaceVariant,
                                     fontSize = 11.sp,
                                     fontWeight = FontWeight.Bold,
+                                    maxLines = 1,
+                                    softWrap = false,
+                                    overflow = TextOverflow.Ellipsis,
                                 )
                                 Box(
                                     modifier = Modifier
@@ -663,9 +686,15 @@ private fun StreaksAndProgressStep(isTallScreen: Boolean) {
                                         color = StitchPrimaryDarkGreen,
                                         fontSize = 11.sp,
                                         fontWeight = FontWeight.Bold,
+                                        maxLines = 1,
+                                        softWrap = false,
+                                        overflow = TextOverflow.Ellipsis,
                                     )
                                 }
                             }
+
+                            val maxAllowedBar = OnboardingLayoutPolicy.maxAllowedBarHeightDp(chartHeight.value)
+                            val barScale = (maxAllowedBar / 52f).coerceAtMost(if (isTallScreen) 1.25f else 0.92f)
 
                             Box(
                                 modifier = Modifier
@@ -676,8 +705,8 @@ private fun StreaksAndProgressStep(isTallScreen: Boolean) {
                                 Box(
                                     modifier = Modifier
                                         .fillMaxWidth()
-                                        .padding(top = 22.dp, bottom = 22.dp)
-                                        .height(if (isTallScreen) 68.dp else 48.dp)
+                                        .padding(top = 22.dp, bottom = 18.dp)
+                                        .fillMaxHeight()
                                         .clip(RoundedCornerShape(4.dp))
                                         .background(Color(0xFFECFDF5).copy(alpha = 0.8f)),
                                 )
@@ -685,27 +714,35 @@ private fun StreaksAndProgressStep(isTallScreen: Boolean) {
                                     color = StitchPrimaryDarkGreen.copy(alpha = 0.5f),
                                     modifier = Modifier
                                         .fillMaxWidth()
-                                        .padding(top = if (isTallScreen) 36.dp else 28.dp),
+                                        .padding(top = OnboardingLayoutPolicy.TARGET_LABEL_TOP_MARGIN_DP.dp),
                                 )
-                                Text(
-                                    text = stringResource(Res.string.onboarding_step2_target_label),
-                                    color = StitchPrimaryDarkGreen.copy(alpha = 0.75f),
-                                    fontSize = 10.sp,
-                                    fontWeight = FontWeight.Bold,
+                                Surface(
+                                    shape = RoundedCornerShape(4.dp),
+                                    color = Color(0xFFECFDF5),
                                     modifier = Modifier
                                         .align(Alignment.TopEnd)
-                                        .padding(top = if (isTallScreen) 14.dp else 8.dp),
-                                )
+                                        .padding(top = 4.dp, end = 2.dp),
+                                ) {
+                                    Text(
+                                        text = stringResource(Res.string.onboarding_step2_target_label),
+                                        color = StitchPrimaryDarkGreen,
+                                        fontSize = 10.sp,
+                                        fontWeight = FontWeight.Bold,
+                                        modifier = Modifier.padding(horizontal = 4.dp, vertical = 2.dp),
+                                        maxLines = 1,
+                                        softWrap = false,
+                                        overflow = TextOverflow.Ellipsis,
+                                    )
+                                }
 
-                                val scale = if (isTallScreen) 1.4f else 1f
                                 val bars = listOf(
-                                    Triple("M", (44 * scale).dp, StitchPrimaryDarkGreen),
-                                    Triple("T", (48 * scale).dp, StitchPrimaryDarkGreen),
-                                    Triple("W", (40 * scale).dp, StitchPrimaryEmerald),
-                                    Triple("T", (52 * scale).dp, StitchPrimaryDarkGreen),
-                                    Triple("F", (38 * scale).dp, StitchPrimaryEmerald),
-                                    Triple("S", (46 * scale).dp, StitchPrimaryDarkGreen),
-                                    Triple("S", (50 * scale).dp, Color(0xFF004E34)),
+                                    Triple("M", (42 * barScale).dp, StitchPrimaryDarkGreen),
+                                    Triple("T", (46 * barScale).dp, StitchPrimaryDarkGreen),
+                                    Triple("W", (38 * barScale).dp, StitchPrimaryEmerald),
+                                    Triple("T", (50 * barScale).dp, StitchPrimaryDarkGreen),
+                                    Triple("F", (36 * barScale).dp, StitchPrimaryEmerald),
+                                    Triple("S", (44 * barScale).dp, StitchPrimaryDarkGreen),
+                                    Triple("S", (48 * barScale).dp, Color(0xFF004E34)),
                                 )
 
                                 Row(
@@ -732,6 +769,8 @@ private fun StreaksAndProgressStep(isTallScreen: Boolean) {
                                                 color = if (index == bars.lastIndex) StitchPrimaryDarkGreen else StitchOnSurfaceVariant,
                                                 fontSize = 10.sp,
                                                 fontWeight = if (index == bars.lastIndex) FontWeight.Bold else FontWeight.Medium,
+                                                maxLines = 1,
+                                                softWrap = false,
                                             )
                                         }
                                     }
@@ -778,6 +817,9 @@ private fun StreakPreviewTierCard(
                 color = daysColor,
                 fontSize = 15.sp,
                 fontWeight = FontWeight.ExtraBold,
+                maxLines = 1,
+                softWrap = false,
+                overflow = TextOverflow.Ellipsis,
             )
             Text(
                 text = label,
@@ -785,6 +827,9 @@ private fun StreakPreviewTierCard(
                 fontSize = 10.sp,
                 fontWeight = FontWeight.SemiBold,
                 textAlign = TextAlign.Center,
+                maxLines = 1,
+                softWrap = false,
+                overflow = TextOverflow.Ellipsis,
             )
         }
     }
@@ -863,7 +908,6 @@ private fun PushNotificationPreviewCard(
     pillBorderColor: Color,
     isTallScreen: Boolean,
 ) {
-    val barHeight = if (isTallScreen) 128.dp else 108.dp
     Surface(
         modifier = Modifier.fillMaxWidth(),
         shape = RoundedCornerShape(18.dp),
@@ -871,11 +915,15 @@ private fun PushNotificationPreviewCard(
         border = BorderStroke(1.dp, StitchOutlineVariant.copy(alpha = 0.6f)),
         shadowElevation = 3.dp,
     ) {
-        Row(modifier = Modifier.fillMaxWidth()) {
+        Row(
+            modifier = Modifier
+                .fillMaxWidth()
+                .height(IntrinsicSize.Min),
+        ) {
             Box(
                 modifier = Modifier
                     .width(5.dp)
-                    .height(barHeight)
+                    .fillMaxHeight()
                     .background(accentBorderColor),
             )
             Column(
@@ -892,6 +940,7 @@ private fun PushNotificationPreviewCard(
                     Row(
                         verticalAlignment = Alignment.CenterVertically,
                         horizontalArrangement = Arrangement.spacedBy(8.dp),
+                        modifier = Modifier.weight(1f, fill = false),
                     ) {
                         Box(
                             modifier = Modifier
@@ -907,13 +956,19 @@ private fun PushNotificationPreviewCard(
                             color = StitchOnSurface,
                             fontSize = 14.sp,
                             fontWeight = FontWeight.Bold,
+                            maxLines = 1,
+                            softWrap = false,
+                            overflow = TextOverflow.Ellipsis,
                         )
                     }
+                    Spacer(modifier = Modifier.width(8.dp))
                     Text(
                         text = time,
                         color = StitchOnSurfaceVariant.copy(alpha = 0.7f),
                         fontSize = 12.sp,
                         fontWeight = FontWeight.Medium,
+                        maxLines = 1,
+                        softWrap = false,
                     )
                 }
 
@@ -938,6 +993,9 @@ private fun PushNotificationPreviewCard(
                         color = pillTextColor,
                         fontSize = 11.sp,
                         fontWeight = FontWeight.SemiBold,
+                        maxLines = 1,
+                        softWrap = false,
+                        overflow = TextOverflow.Ellipsis,
                     )
                 }
             }
@@ -986,12 +1044,15 @@ private fun OnboardingFooter(
     onMaybeLater: () -> Unit,
 ) {
     Column(
-        modifier = Modifier.fillMaxWidth(),
+        modifier = Modifier
+            .fillMaxWidth()
+            .height(OnboardingLayoutPolicy.footerHeightDp().dp),
         horizontalAlignment = Alignment.CenterHorizontally,
-        verticalArrangement = Arrangement.spacedBy(16.dp),
+        verticalArrangement = Arrangement.spacedBy(OnboardingLayoutPolicy.SPACING_DP.dp),
     ) {
         // Pagination Dots
         Row(
+            modifier = Modifier.height(OnboardingLayoutPolicy.DOTS_HEIGHT_DP.dp),
             horizontalArrangement = Arrangement.spacedBy(8.dp),
             verticalAlignment = Alignment.CenterVertically,
         ) {
@@ -1003,7 +1064,7 @@ private fun OnboardingFooter(
                 )
                 Box(
                     modifier = Modifier
-                        .height(8.dp)
+                        .height(OnboardingLayoutPolicy.DOTS_HEIGHT_DP.dp)
                         .width(width)
                         .clip(RoundedCornerShape(999.dp))
                         .background(color),
@@ -1016,7 +1077,7 @@ private fun OnboardingFooter(
                 onClick = onNext,
                 modifier = Modifier
                     .fillMaxWidth()
-                    .height(54.dp),
+                    .height(OnboardingLayoutPolicy.PRIMARY_BUTTON_HEIGHT_DP.dp),
                 shape = RoundedCornerShape(16.dp),
                 colors = ButtonDefaults.buttonColors(
                     containerColor = StitchPrimaryDarkGreen,
@@ -1031,6 +1092,9 @@ private fun OnboardingFooter(
                         text = stringResource(Res.string.onboarding_next),
                         fontSize = 15.sp,
                         fontWeight = FontWeight.Bold,
+                        maxLines = 1,
+                        softWrap = false,
+                        overflow = TextOverflow.Ellipsis,
                     )
                     Icon(
                         imageVector = BiteCoachIcons.ArrowForward,
@@ -1045,7 +1109,7 @@ private fun OnboardingFooter(
                 enabled = !isCompleting,
                 modifier = Modifier
                     .fillMaxWidth()
-                    .height(54.dp),
+                    .height(OnboardingLayoutPolicy.PRIMARY_BUTTON_HEIGHT_DP.dp),
                 shape = RoundedCornerShape(16.dp),
                 colors = ButtonDefaults.buttonColors(
                     containerColor = StitchPrimaryDarkGreen,
@@ -1065,20 +1129,36 @@ private fun OnboardingFooter(
                         text = stringResource(Res.string.onboarding_enable_smart_nudges),
                         fontSize = 15.sp,
                         fontWeight = FontWeight.Bold,
+                        maxLines = 1,
+                        softWrap = false,
+                        overflow = TextOverflow.Ellipsis,
                     )
                 }
             }
+        }
 
-            TextButton(
-                onClick = onMaybeLater,
-                enabled = !isCompleting,
-            ) {
-                Text(
-                    text = stringResource(Res.string.onboarding_maybe_later),
-                    color = StitchOnSurfaceVariant.copy(alpha = 0.85f),
-                    fontSize = 13.sp,
-                    fontWeight = FontWeight.SemiBold,
-                )
+        Box(
+            modifier = Modifier
+                .fillMaxWidth()
+                .height(OnboardingLayoutPolicy.SECONDARY_BUTTON_HEIGHT_DP.dp),
+            contentAlignment = Alignment.Center,
+        ) {
+            if (isLastStep) {
+                TextButton(
+                    onClick = onMaybeLater,
+                    enabled = !isCompleting,
+                    modifier = Modifier.height(OnboardingLayoutPolicy.SECONDARY_BUTTON_HEIGHT_DP.dp),
+                ) {
+                    Text(
+                        text = stringResource(Res.string.onboarding_maybe_later),
+                        color = StitchOnSurfaceVariant.copy(alpha = 0.85f),
+                        fontSize = 13.sp,
+                        fontWeight = FontWeight.SemiBold,
+                        maxLines = 1,
+                        softWrap = false,
+                        overflow = TextOverflow.Ellipsis,
+                    )
+                }
             }
         }
     }
