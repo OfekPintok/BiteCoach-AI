@@ -14,7 +14,6 @@ import androidx.compose.foundation.layout.height
 import androidx.compose.foundation.layout.navigationBarsPadding
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
-import androidx.compose.foundation.layout.statusBarsPadding
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.material3.DrawerValue
 import androidx.compose.material3.Icon
@@ -154,9 +153,7 @@ public fun App(
                     Box(
                         modifier = Modifier
                             .fillMaxSize()
-                            .background(BiteCoachColors.BackgroundSlate)
-                            .statusBarsPadding()
-                            .navigationBarsPadding(),
+                            .background(BiteCoachColors.BackgroundSlate),
                     )
                 }
             }
@@ -185,73 +182,71 @@ public fun App(
         CompositionLocalProvider(LocalLayoutDirection provides layoutDirection) {
             BiteCoachTheme {
                 if (isFullScreenGate) {
-                Box(
-                    modifier = Modifier
-                        .fillMaxSize()
-                        .background(BiteCoachColors.BackgroundSlate)
-                        .statusBarsPadding()
-                        .navigationBarsPadding(),
-                ) {
-                    when (val key = currentKey) {
-                        is OnboardingKey -> {
-                            OnboardingRoute(
-                                onNavigateToAuth = { navigator.switchTopLevel(AuthKey()) },
-                                onRequestNotificationPermission = onRequestNotificationPermission,
-                            )
-                        }
-                        is AuthKey -> {
-                            AuthRoute(
-                                onNavigateToOnboardingProfile = {
-                                    navigator.switchTopLevel(ProfileKey(ProfileMode.ONBOARDING))
-                                },
-                                onNavigateToMain = {
-                                    navigator.switchTopLevel(LogKey())
-                                },
-                            )
-                        }
-                        is ProfileKey -> {
-                            Column(modifier = Modifier.fillMaxSize()) {
-                                BiteCoachTopBar(
-                                    title = stringResource(Res.string.profile_and_goals_title),
-                                    onMenuClick = {},
+                    Box(
+                        modifier = Modifier.fillMaxSize(),
+                    ) {
+                        when (val key = currentKey) {
+                            is OnboardingKey -> {
+                                OnboardingRoute(
+                                    onNavigateToAuth = { navigator.switchTopLevel(AuthKey()) },
+                                    onRequestNotificationPermission = onRequestNotificationPermission,
                                 )
-                                ProfileRoute(
-                                    mode = key.mode,
+                            }
+                            is AuthKey -> {
+                                AuthRoute(
+                                    onNavigateToOnboardingProfile = {
+                                        navigator.switchTopLevel(ProfileKey(ProfileMode.ONBOARDING))
+                                    },
                                     onNavigateToMain = {
                                         navigator.switchTopLevel(LogKey())
                                     },
-                                    modifier = Modifier.weight(1f),
                                 )
                             }
+                            is ProfileKey -> {
+                                Column(
+                                    modifier = Modifier
+                                        .fillMaxSize()
+                                        .background(BiteCoachColors.BackgroundSlate)
+                                        .navigationBarsPadding(),
+                                ) {
+                                    BiteCoachTopBar(
+                                        title = stringResource(Res.string.profile_and_goals_title),
+                                        onMenuClick = {},
+                                    )
+                                    ProfileRoute(
+                                        mode = key.mode,
+                                        onNavigateToMain = {
+                                            navigator.switchTopLevel(LogKey())
+                                        },
+                                        modifier = Modifier.weight(1f),
+                                    )
+                                }
+                            }
+                            else -> Unit
                         }
-                        else -> Unit
                     }
-                }
-            } else {
-                ModalNavigationDrawer(
-                    drawerState = drawerState,
-                    drawerContent = {
-                        historyDrawerSlot?.DrawerContent(
-                            selectedDateIso = activeSelectedDateIso,
-                            onDaySelected = { dateIso ->
-                                coroutineScope.launch { drawerState.close() }
-                                drawerNavigationHandler.onDaySelected(dateIso)
-                            },
-                            onSettingsClick = {
-                                coroutineScope.launch { drawerState.close() }
-                                drawerNavigationHandler.onSettingsClick()
-                            },
-                            isOpen = drawerState.isOpen
-                        )
-                    }
-                ) {
-                    Scaffold(
-                        modifier = Modifier
-                            .fillMaxSize()
-                            .background(BiteCoachColors.BackgroundSlate)
-                            .statusBarsPadding(),
-                        containerColor = BiteCoachColors.BackgroundSlate,
-                        topBar = {
+                } else {
+                    ModalNavigationDrawer(
+                        drawerState = drawerState,
+                        drawerContent = {
+                            historyDrawerSlot?.DrawerContent(
+                                selectedDateIso = activeSelectedDateIso,
+                                onDaySelected = { dateIso ->
+                                    coroutineScope.launch { drawerState.close() }
+                                    drawerNavigationHandler.onDaySelected(dateIso)
+                                },
+                                onSettingsClick = {
+                                    coroutineScope.launch { drawerState.close() }
+                                    drawerNavigationHandler.onSettingsClick()
+                                },
+                                isOpen = drawerState.isOpen
+                            )
+                        }
+                    ) {
+                        Scaffold(
+                            modifier = Modifier.fillMaxSize(),
+                            containerColor = BiteCoachColors.BackgroundSlate,
+                            topBar = {
                             val isSettings = currentKey is SettingsKey
                             BiteCoachTopBar(
                                 title = topBarTitle,
