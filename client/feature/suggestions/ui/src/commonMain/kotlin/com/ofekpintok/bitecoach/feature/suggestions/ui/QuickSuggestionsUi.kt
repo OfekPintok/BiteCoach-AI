@@ -219,6 +219,7 @@ private fun QuickPromptPill(
                 fontSize = 11.sp,
                 fontWeight = FontWeight.SemiBold,
                 maxLines = 1,
+                softWrap = false,
                 overflow = TextOverflow.Ellipsis
             )
         }
@@ -233,6 +234,7 @@ private fun DailyRemainingPill(
 ) {
     Surface(
         modifier = modifier
+            .widthIn(max = 240.dp)
             .clip(RoundedCornerShape(999.dp))
             .clickable(enabled = enabled, onClick = onClick)
             .alpha(if (enabled) 1f else 0.55f),
@@ -258,6 +260,7 @@ private fun DailyRemainingPill(
                 fontSize = 11.sp,
                 fontWeight = FontWeight.SemiBold,
                 maxLines = 1,
+                softWrap = false,
                 overflow = TextOverflow.Ellipsis
             )
         }

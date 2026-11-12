@@ -33,6 +33,7 @@ import androidx.compose.foundation.layout.fillMaxHeight
 import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.height
+import androidx.compose.foundation.layout.imePadding
 import androidx.compose.foundation.layout.offset
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
@@ -377,16 +378,13 @@ public fun FeedScreen(
                                 },
                                 onRetrySyncClick = {
                                     onAction(FeedAction.RetrySync(feedItem.mealClientId))
-                                },
-                                modifier = Modifier.padding(start = 42.dp)
+                                }
                             )
                             is FeedItemUi.FoodItem -> FoodItemCard(
-                                item = feedItem.item,
-                                modifier = Modifier.padding(start = 42.dp)
+                                item = feedItem.item
                             )
                             is FeedItemUi.WaterItem -> WaterItemCard(
-                                item = feedItem,
-                                modifier = Modifier.padding(start = 42.dp)
+                                item = feedItem
                             )
                             is FeedItemUi.MealSummary -> MealSummaryCard(
                                 item = feedItem,
@@ -395,19 +393,16 @@ public fun FeedScreen(
                                 },
                                 onAddNoteClick = {
                                     onAction(FeedAction.OpenAddNote(feedItem.mealClientId))
-                                },
-                                modifier = Modifier.padding(start = 42.dp)
+                                }
                             )
                             is FeedItemUi.CoachTip -> CoachTipCard(
-                                tip = feedItem.tip,
-                                modifier = Modifier.padding(start = 42.dp)
+                                tip = feedItem.tip
                             )
                             is FeedItemUi.LoggedRow -> LoggedRow(
                                 item = feedItem,
                                 onRetrySyncClick = {
                                     onAction(FeedAction.RetrySync(feedItem.mealClientId))
-                                },
-                                modifier = Modifier.padding(start = 42.dp)
+                                }
                             )
                             is FeedItemUi.Parsing -> ParsingInFlightCard(
                                 item = feedItem
@@ -1174,6 +1169,7 @@ public fun UnifiedMealCard(
                                 text = titleAnnotated,
                                 fontSize = 13.sp,
                                 maxLines = 1,
+                                softWrap = false,
                                 overflow = TextOverflow.Ellipsis
                             )
                             Spacer(modifier = Modifier.height(4.dp))
@@ -1209,8 +1205,13 @@ public fun UnifiedMealCard(
                 ),
                 color = BiteCoachColors.TextPrimary,
                 fontSize = 13.sp,
-                fontWeight = FontWeight.Bold
+                fontWeight = FontWeight.Bold,
+                maxLines = 1,
+                softWrap = false,
+                overflow = TextOverflow.Ellipsis,
+                modifier = Modifier.weight(1f, fill = false)
             )
+            Spacer(modifier = Modifier.width(8.dp))
             Text(
                 text = stringResource(
                     Res.string.feed_remaining_today_format,
@@ -1218,7 +1219,9 @@ public fun UnifiedMealCard(
                 ),
                 color = StitchDarkEmerald,
                 fontSize = 12.sp,
-                fontWeight = FontWeight.SemiBold
+                fontWeight = FontWeight.SemiBold,
+                maxLines = 1,
+                softWrap = false
             )
         }
 
@@ -1232,13 +1235,20 @@ public fun UnifiedMealCard(
                 text = stringResource(Res.string.feed_summary_macro_breakdown),
                 color = BiteCoachColors.TextSecondary,
                 fontSize = 11.sp,
-                fontWeight = FontWeight.Medium
+                fontWeight = FontWeight.Medium,
+                maxLines = 1,
+                softWrap = false,
+                overflow = TextOverflow.Ellipsis,
+                modifier = Modifier.weight(1f, fill = false)
             )
+            Spacer(modifier = Modifier.width(8.dp))
             Text(
                 text = NutritionFormatter.formatMacroRatio(item.macroRatio),
                 color = BiteCoachColors.TextSecondary,
                 fontSize = 11.sp,
-                fontWeight = FontWeight.SemiBold
+                fontWeight = FontWeight.SemiBold,
+                maxLines = 1,
+                softWrap = false
             )
         }
 
@@ -1542,9 +1552,9 @@ private fun MacroPillBar(
     ) {
         val unitGrams = stringResource(Res.string.unit_grams)
         Row(
-            modifier = Modifier.padding(horizontal = 10.dp, vertical = 4.dp),
+            modifier = Modifier.padding(horizontal = 6.dp, vertical = 3.dp),
             verticalAlignment = Alignment.CenterVertically,
-            horizontalArrangement = Arrangement.spacedBy(8.dp)
+            horizontalArrangement = Arrangement.spacedBy(5.dp)
         ) {
             MacroItem(
                 dotColor = StitchProteinViolet,
@@ -1554,7 +1564,7 @@ private fun MacroPillBar(
             Box(
                 modifier = Modifier
                     .width(1.dp)
-                    .height(12.dp)
+                    .height(10.dp)
                     .background(BiteCoachColors.BorderSlate)
             )
             MacroItem(
@@ -1565,7 +1575,7 @@ private fun MacroPillBar(
             Box(
                 modifier = Modifier
                     .width(1.dp)
-                    .height(12.dp)
+                    .height(10.dp)
                     .background(BiteCoachColors.BorderSlate)
             )
             MacroItem(
@@ -1585,11 +1595,11 @@ private fun MacroItem(
 ) {
     Row(
         verticalAlignment = Alignment.CenterVertically,
-        horizontalArrangement = Arrangement.spacedBy(4.dp)
+        horizontalArrangement = Arrangement.spacedBy(2.dp)
     ) {
         Box(
             modifier = Modifier
-                .size(6.dp)
+                .size(5.dp)
                 .clip(CircleShape)
                 .background(dotColor)
         )
@@ -1597,13 +1607,17 @@ private fun MacroItem(
             text = gramsText,
             color = BiteCoachColors.TextPrimary,
             fontSize = 11.sp,
-            fontWeight = FontWeight.Bold
+            fontWeight = FontWeight.Bold,
+            maxLines = 1,
+            softWrap = false
         )
         Text(
             text = label,
             color = BiteCoachColors.TextMuted,
             fontSize = 11.sp,
-            fontWeight = FontWeight.Medium
+            fontWeight = FontWeight.Medium,
+            maxLines = 1,
+            softWrap = false
         )
     }
 }
@@ -1621,7 +1635,7 @@ private fun MacroPillBox(
         color = StitchMacroBoxBg
     ) {
         Column(
-            modifier = Modifier.padding(vertical = 8.dp, horizontal = 6.dp),
+            modifier = Modifier.padding(vertical = 8.dp, horizontal = 4.dp),
             horizontalAlignment = Alignment.CenterHorizontally
         ) {
             Text(
@@ -1629,14 +1643,20 @@ private fun MacroPillBox(
                 color = labelColor,
                 fontSize = 10.sp,
                 fontWeight = FontWeight.ExtraBold,
-                letterSpacing = 0.4.sp
+                letterSpacing = 0.4.sp,
+                maxLines = 1,
+                softWrap = false,
+                overflow = TextOverflow.Ellipsis
             )
             Spacer(modifier = Modifier.height(2.dp))
             Text(
                 text = value,
                 color = BiteCoachColors.TextPrimary,
                 fontSize = 14.sp,
-                fontWeight = FontWeight.Bold
+                fontWeight = FontWeight.Bold,
+                maxLines = 1,
+                softWrap = false,
+                overflow = TextOverflow.Ellipsis
             )
         }
     }
@@ -1701,13 +1721,20 @@ public fun MealSummaryCard(
                 text = stringResource(Res.string.feed_summary_macro_breakdown),
                 color = BiteCoachColors.TextSecondary,
                 fontSize = 11.sp,
-                fontWeight = FontWeight.Medium
+                fontWeight = FontWeight.Medium,
+                maxLines = 1,
+                softWrap = false,
+                overflow = TextOverflow.Ellipsis,
+                modifier = Modifier.weight(1f, fill = false)
             )
+            Spacer(modifier = Modifier.width(8.dp))
             Text(
                 text = NutritionFormatter.formatMacroRatio(item.macroRatio),
                 color = BiteCoachColors.TextSecondary,
                 fontSize = 11.sp,
-                fontWeight = FontWeight.SemiBold
+                fontWeight = FontWeight.SemiBold,
+                maxLines = 1,
+                softWrap = false
             )
         }
 
@@ -1885,7 +1912,10 @@ private fun SecondaryActionChipButton(
                 text = label,
                 color = BiteCoachColors.TextPrimary,
                 fontSize = 12.sp,
-                fontWeight = FontWeight.SemiBold
+                fontWeight = FontWeight.SemiBold,
+                maxLines = 1,
+                softWrap = false,
+                overflow = TextOverflow.Ellipsis
             )
         }
     }
@@ -2220,9 +2250,7 @@ private fun ParseErrorCard(
     ) {
         UserMessageRow(text = item.rawInput, timeFormatted = "")
         Surface(
-            modifier = Modifier
-                .fillMaxWidth()
-                .padding(start = 42.dp),
+            modifier = Modifier.fillMaxWidth(),
             shape = RoundedCornerShape(16.dp),
             color = Color(0xFFFEF2F2),
             border = BorderStroke(1.dp, Color(0xFFFECACA))
@@ -2399,6 +2427,7 @@ public fun ChatInputBar(
     Column(
         modifier = modifier
             .fillMaxWidth()
+            .imePadding()
             .background(BiteCoachColors.BackgroundSlate)
             .padding(horizontal = 16.dp, vertical = 8.dp)
     ) {
