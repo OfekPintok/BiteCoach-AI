@@ -36,6 +36,7 @@ import androidx.compose.ui.graphics.Brush
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.style.TextAlign
+import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
 import com.ofekpintok.bitecoach.core.designsystem.BcCard
@@ -567,6 +568,9 @@ private fun StreakTile(
                 fontSize = 15.sp,
                 fontWeight = FontWeight.Bold,
                 color = BiteCoachColors.TextPrimary,
+                maxLines = 1,
+                softWrap = false,
+                overflow = TextOverflow.Ellipsis
             )
 
             Text(
@@ -575,6 +579,8 @@ private fun StreakTile(
                 fontWeight = FontWeight.Medium,
                 color = BiteCoachColors.TextSecondary,
                 maxLines = 1,
+                softWrap = false,
+                overflow = TextOverflow.Ellipsis
             )
 
             Row(
@@ -586,6 +592,9 @@ private fun StreakTile(
                     text = stringResource(Res.string.stats_streak_best_count, card.bestStreakDays),
                     fontSize = 10.sp,
                     color = BiteCoachColors.TextMuted,
+                    maxLines = 1,
+                    softWrap = false,
+                    overflow = TextOverflow.Ellipsis
                 )
                 Text(
                     text = if (card.isTodayCompleted) "✓" else "⏳",
@@ -719,6 +728,9 @@ private fun MetallicPillBadge(
                     fontSize = 14.sp,
                     fontWeight = FontWeight.Bold,
                     color = BiteCoachColors.TextPrimary,
+                    maxLines = 1,
+                    softWrap = false,
+                    overflow = TextOverflow.Ellipsis
                 )
                 Text(
                     text = localizedBadgeDescription(badge),
@@ -726,6 +738,8 @@ private fun MetallicPillBadge(
                     fontWeight = FontWeight.Normal,
                     color = BiteCoachColors.TextSecondary,
                     maxLines = 1,
+                    softWrap = false,
+                    overflow = TextOverflow.Ellipsis
                 )
 
                 if (!badge.isUnlocked) {
