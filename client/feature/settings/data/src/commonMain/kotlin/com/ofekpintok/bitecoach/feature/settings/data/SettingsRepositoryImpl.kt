@@ -23,8 +23,23 @@ public class SettingsRepositoryImpl(
 
     override suspend fun syncSettings(): Result<Unit> = settingsMutex.withLock {
         remoteDataSource.fetchUserSettings().map { remoteDto ->
+            val localLanguage = localDataSource.getAppLanguage()
+            val remoteLanguageCode = remoteDto.language
+            val isRemoteDefaultOrUnset = remoteLanguageCode == null ||
+                remoteLanguageCode == AppLanguage.SYSTEM.code ||
+                remoteLanguageCode.isBlank()
+
+            val languageToApply = if (localLanguage != AppLanguage.SYSTEM && isRemoteDefaultOrUnset) {
+                remoteDataSource.patchUserSettings(
+                    PatchUserSettingsRequestDto(language = localLanguage.code)
+                )
+                null
+            } else {
+                remoteLanguageCode
+            }
+
             localDataSource.applyRemoteSettings(
-                languageCode = remoteDto.language,
+                languageCode = languageToApply,
                 preferencesDto = remoteDto.notificationPreferences
             )
         }

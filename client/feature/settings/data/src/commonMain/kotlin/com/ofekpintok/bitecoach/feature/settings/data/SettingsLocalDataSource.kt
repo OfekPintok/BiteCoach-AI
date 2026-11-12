@@ -37,6 +37,15 @@ public class SettingsLocalDataSource(
             }
         }.distinctUntilChanged()
 
+    public suspend fun getAppLanguage(): AppLanguage {
+        val code = preferencesStore.getString(KEY_APP_LANGUAGE)
+        return when (code) {
+            AppLanguage.ENGLISH.code -> AppLanguage.ENGLISH
+            AppLanguage.HEBREW.code -> AppLanguage.HEBREW
+            else -> AppLanguage.SYSTEM
+        }
+    }
+
     public suspend fun setAppLanguage(language: AppLanguage) {
         preferencesStore.putString(KEY_APP_LANGUAGE, language.code)
     }

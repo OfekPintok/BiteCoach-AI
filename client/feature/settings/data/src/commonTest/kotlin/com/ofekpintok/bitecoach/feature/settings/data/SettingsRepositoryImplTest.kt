@@ -213,4 +213,34 @@ class SettingsRepositoryImplTest {
         assertEquals("23:30", prefs.quietHours.startTime)
         assertEquals("07:30", prefs.quietHours.endTime)
     }
+
+    @Test
+    fun `syncSettings preserves explicit local language when remote is default system and syncs to remote`() = runTest {
+        val store = InMemoryPreferencesStore()
+        val local = SettingsLocalDataSource(store)
+        local.setAppLanguage(AppLanguage.HEBREW)
+        var capturedPatch: String? = null
+        val remoteJson = """
+            {
+                "language": "system",
+                "notificationPreferences": {
+                    "skippedMealsEnabled": true,
+                    "hydrationAlertsEnabled": true,
+                    "quietHours": {
+                        "startTime": "22:00",
+                        "endTime": "08:00"
+                    }
+                }
+            }
+        """.trimIndent()
+        val remote = SettingsRemoteDataSource(createClient(getResponseJson = remoteJson) { capturedPatch = it })
+        val repository = SettingsRepositoryImpl(local, remote)
+
+        val result = repository.syncSettings()
+
+        assertTrue(result.isSuccess)
+        assertEquals(AppLanguage.HEBREW, repository.observeAppLanguage().first())
+        val patch = kotlin.test.assertNotNull(capturedPatch)
+        assertTrue(patch.contains("\"language\":\"he\""))
+    }
 }
