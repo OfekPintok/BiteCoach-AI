@@ -255,10 +255,22 @@ public fun App(
                         object : NestedScrollConnection {
                             override fun onPreScroll(available: Offset, source: NestedScrollSource): Offset {
                                 val delta = available.y
-                                if (delta < -8f) {
-                                    isTopBarVisible = false
-                                } else if (delta > 8f) {
+                                // Scroll UP (finger drags down) immediately reveals the top bar
+                                if (delta > 6f) {
                                     isTopBarVisible = true
+                                }
+                                return Offset.Zero
+                            }
+
+                            override fun onPostScroll(
+                                consumed: Offset,
+                                available: Offset,
+                                source: NestedScrollSource,
+                            ): Offset {
+                                // Scroll DOWN (finger drags up) ONLY hides the top bar when child content
+                                // actually consumes scroll (i.e. has scroll range and actually moved)
+                                if (consumed.y < -6f) {
+                                    isTopBarVisible = false
                                 }
                                 return Offset.Zero
                             }
