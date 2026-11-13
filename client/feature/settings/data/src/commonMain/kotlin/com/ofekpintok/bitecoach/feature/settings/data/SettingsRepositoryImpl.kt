@@ -89,4 +89,8 @@ public class SettingsRepositoryImpl(
         )
         remoteResult.map { }
     }
+
+    override suspend fun deleteAccount(): Result<Unit> = settingsMutex.withLock {
+        remoteDataSource.deleteAccount()
+    }
 }

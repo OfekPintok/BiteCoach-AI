@@ -243,4 +243,56 @@ class SettingsRepositoryImplTest {
         val patch = kotlin.test.assertNotNull(capturedPatch)
         assertTrue(patch.contains("\"language\":\"he\""))
     }
+
+    @Test
+    fun `deleteAccount calls DELETE on users me and returns success on 204 NoContent`() = runTest {
+        var requestedPath: String? = null
+        var requestedMethod: HttpMethod? = null
+        val client = HttpClient(MockEngine) {
+            engine {
+                addHandler { request ->
+                    requestedPath = request.url.encodedPath
+                    requestedMethod = request.method
+                    respond(
+                        content = "",
+                        status = HttpStatusCode.NoContent
+                    )
+                }
+            }
+        }
+        val store = InMemoryPreferencesStore()
+        val repository = SettingsRepositoryImpl(
+            localDataSource = SettingsLocalDataSource(store),
+            remoteDataSource = SettingsRemoteDataSource(client)
+        )
+
+        val result = repository.deleteAccount()
+
+        assertTrue(result.isSuccess)
+        assertEquals("/api/v1/users/me", requestedPath)
+        assertEquals(HttpMethod.Delete, requestedMethod)
+    }
+
+    @Test
+    fun `deleteAccount returns failure on HTTP 500 server error`() = runTest {
+        val client = HttpClient(MockEngine) {
+            engine {
+                addHandler {
+                    respond(
+                        content = "Server error",
+                        status = HttpStatusCode.InternalServerError
+                    )
+                }
+            }
+        }
+        val store = InMemoryPreferencesStore()
+        val repository = SettingsRepositoryImpl(
+            localDataSource = SettingsLocalDataSource(store),
+            remoteDataSource = SettingsRemoteDataSource(client)
+        )
+
+        val result = repository.deleteAccount()
+
+        assertFalse(result.isSuccess)
+    }
 }

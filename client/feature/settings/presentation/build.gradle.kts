@@ -22,6 +22,8 @@ kotlin {
         commonMain.dependencies {
             api(project(":feature:settings:domain"))
             api(project(":feature:settings:api"))
+            api(project(":feature:auth:api"))
+            api(project(":feature:profile:api"))
             api(libs.kotlinx.datetime)
             implementation(project(":core:common"))
             implementation(project(":core:ui"))

@@ -351,6 +351,7 @@ public fun App(
                                         is SettingsKey -> {
                                             SettingsRoute(
                                                 onNavigateBack = { navigator.popBack() },
+                                                onNavigateToAuth = { navigator.switchTopLevel(AuthKey()) },
                                                 modifier = Modifier.fillMaxSize()
                                             )
                                         }

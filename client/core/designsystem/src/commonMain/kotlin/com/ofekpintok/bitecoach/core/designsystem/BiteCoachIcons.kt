@@ -1306,8 +1306,7 @@ public object BiteCoachIcons {
             defaultWidth = 24.dp,
             defaultHeight = 24.dp,
             viewportWidth = 24f,
-            viewportHeight = 24f,
-            autoMirror = true
+            viewportHeight = 24f
         ).apply {
             path(fill = SolidColor(Color.Black)) {
                 moveTo(10f, 6f)
@@ -1316,6 +1315,29 @@ public object BiteCoachIcons {
                 lineToRelative(-4.58f, 4.59f)
                 lineTo(10f, 18f)
                 lineToRelative(6f, -6f)
+                close()
+            }
+        }.build()
+    }
+
+    /**
+     * Material Symbol `chevron_left` (24x24 viewport)
+     */
+    public val ChevronLeft: ImageVector by lazy {
+        ImageVector.Builder(
+            name = "ChevronLeft",
+            defaultWidth = 24.dp,
+            defaultHeight = 24.dp,
+            viewportWidth = 24f,
+            viewportHeight = 24f
+        ).apply {
+            path(fill = SolidColor(Color.Black)) {
+                moveTo(15.41f, 7.41f)
+                lineTo(14f, 6f)
+                lineToRelative(-6f, 6f)
+                lineToRelative(6f, 6f)
+                lineToRelative(1.41f, -1.41f)
+                lineTo(10.83f, 12f)
                 close()
             }
         }.build()
@@ -1402,6 +1424,68 @@ public object BiteCoachIcons {
                 curveTo(9.24f, 23.7f, 4.3f, 18.76f, 4.3f, 13f)
                 curveToRelative(0f, -5.35f, 4.19f, -9.76f, 9.5f, -10.92f)
                 curveToRelative(-0.5f, -0.05f, -1.01f, -0.08f, -1.5f, -0.08f)
+                close()
+            }
+        }.build()
+    }
+
+    /**
+     * Material Symbol `logout` (24x24 viewport)
+     */
+    public val Logout: ImageVector by lazy {
+        ImageVector.Builder(
+            name = "Logout",
+            defaultWidth = 24.dp,
+            defaultHeight = 24.dp,
+            viewportWidth = 24f,
+            viewportHeight = 24f
+        ).apply {
+            path(fill = SolidColor(Color.Black)) {
+                moveTo(17f, 7f)
+                lineToRelative(-1.41f, 1.41f)
+                lineTo(18.17f, 11f)
+                lineTo(8f, 11f)
+                verticalLineToRelative(2f)
+                horizontalLineToRelative(10.17f)
+                lineToRelative(-2.58f, 2.58f)
+                lineTo(17f, 17f)
+                lineToRelative(5f, -5f)
+                close()
+                moveTo(4f, 5f)
+                horizontalLineToRelative(8f)
+                verticalLineTo(3f)
+                horizontalLineTo(4f)
+                curveToRelative(-1.1f, 0f, -2f, 0.9f, -2f, 2f)
+                verticalLineToRelative(14f)
+                curveToRelative(0f, 1.1f, 0.9f, 2f, 2f, 2f)
+                horizontalLineToRelative(8f)
+                verticalLineToRelative(-2f)
+                horizontalLineTo(4f)
+                verticalLineTo(5f)
+                close()
+            }
+        }.build()
+    }
+
+    /**
+     * Material Symbol `shield` (24x24 viewport)
+     */
+    public val Shield: ImageVector by lazy {
+        ImageVector.Builder(
+            name = "Shield",
+            defaultWidth = 24.dp,
+            defaultHeight = 24.dp,
+            viewportWidth = 24f,
+            viewportHeight = 24f
+        ).apply {
+            path(fill = SolidColor(Color.Black)) {
+                moveTo(12f, 1f)
+                lineTo(3f, 5f)
+                verticalLineToRelative(6f)
+                curveToRelative(0f, 5.55f, 3.84f, 10.74f, 9f, 12f)
+                curveToRelative(5.16f, -1.26f, 9f, -6.45f, 9f, -12f)
+                verticalLineTo(5f)
+                lineToRelative(-9f, -4f)
                 close()
             }
         }.build()

@@ -10,4 +10,6 @@ public sealed interface SettingsSnackbarMessage {
 
 public sealed interface SettingsEffect {
     public data class ShowSnackbar(val message: SettingsSnackbarMessage) : SettingsEffect
+    public data object NavigateToAuth : SettingsEffect
+    public data class OpenUri(val uri: String) : SettingsEffect
 }

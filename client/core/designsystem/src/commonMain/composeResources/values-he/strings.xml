@@ -315,5 +315,22 @@
     <string name="settings_language_system">מערכת</string>
     <string name="settings_language_english">English</string>
     <string name="settings_language_hebrew">עברית</string>
+
+    <!-- Settings (Epic 7 Slice 3: Identity, Legal & Account Actions) -->
+    <string name="settings_section_about_support">אודות ותמיכה</string>
+    <string name="settings_send_feedback">משוב ודיווח על תקלות</string>
+    <string name="settings_privacy_policy">מדיניות פרטיות</string>
+    <string name="settings_terms_of_service">תנאי שימוש</string>
+    <string name="settings_app_version">גרסת אפליקציה</string>
+    <string name="settings_version_value">v1.0.0</string>
+    <string name="settings_section_account">חשבון</string>
+    <string name="settings_account_provider_email">חשבון אימייל</string>
+    <string name="settings_account_provider_google">חשבון Google</string>
+    <string name="settings_logout">התנתקות</string>
+    <string name="settings_delete_account">מחיקת חשבון</string>
+    <string name="settings_delete_dialog_title">למחוק את החשבון?</string>
+    <string name="settings_delete_dialog_body">פעולה זו היא בלתי הפיכה. כל הארוחות, היעדים, הנתונים והיסטוריית המאמן יימחקו לצמיתות.</string>
+    <string name="settings_delete_dialog_confirm">מחק לצמיתות</string>
+    <string name="settings_delete_dialog_deleting">מוחק...</string>
 </resources>
 

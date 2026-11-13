@@ -31,9 +31,11 @@ import androidx.compose.runtime.getValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
+import androidx.compose.ui.platform.LocalLayoutDirection
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.tooling.preview.Preview
+import androidx.compose.ui.unit.LayoutDirection
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
 import androidx.lifecycle.compose.collectAsStateWithLifecycle
@@ -374,6 +376,7 @@ private fun DailyThreadRow(
 private fun DrawerSettingsFooter(
     onClick: () -> Unit
 ) {
+    val isRtl = LocalLayoutDirection.current == LayoutDirection.Rtl
     Row(
         modifier = Modifier
             .fillMaxWidth()
@@ -396,7 +399,7 @@ private fun DrawerSettingsFooter(
             modifier = Modifier.weight(1f)
         )
         Icon(
-            imageVector = BiteCoachIcons.ChevronRight,
+            imageVector = if (isRtl) BiteCoachIcons.ChevronLeft else BiteCoachIcons.ChevronRight,
             contentDescription = null,
             tint = BiteCoachColors.TextMuted,
             modifier = Modifier.size(20.dp)

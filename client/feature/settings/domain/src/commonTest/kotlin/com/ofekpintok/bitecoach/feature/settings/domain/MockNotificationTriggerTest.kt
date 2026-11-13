@@ -51,6 +51,8 @@ class MockNotificationTriggerTest {
         }
 
         override suspend fun syncSettings(): Result<Unit> = Result.success(Unit)
+
+        override suspend fun deleteAccount(): Result<Unit> = Result.success(Unit)
     }
 
     private class FakeNotificationNotifier : NotificationNotifier {

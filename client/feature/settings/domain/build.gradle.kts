@@ -21,6 +21,7 @@ kotlin {
     sourceSets {
         commonMain.dependencies {
             api(project(":feature:settings:api"))
+            api(project(":feature:auth:api"))
             api(project(":core:common"))
             api(libs.kotlinx.datetime)
             implementation(libs.kotlinx.coroutines.core)

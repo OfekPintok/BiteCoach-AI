@@ -18,6 +18,7 @@ import androidx.compose.runtime.getValue
 import androidx.compose.runtime.remember
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
+import androidx.compose.ui.platform.LocalUriHandler
 import androidx.compose.ui.unit.dp
 import androidx.lifecycle.compose.collectAsStateWithLifecycle
 import com.ofekpintok.bitecoach.core.designsystem.BiteCoachColors
@@ -39,11 +40,13 @@ import org.koin.compose.viewmodel.koinViewModel
 @Composable
 public fun SettingsRoute(
     onNavigateBack: () -> Unit = {},
+    onNavigateToAuth: () -> Unit = {},
     viewModel: SettingsViewModel = koinViewModel(),
     modifier: Modifier = Modifier
 ) {
     val state by viewModel.uiState.collectAsStateWithLifecycle()
     val snackbarHostState = remember { SnackbarHostState() }
+    val uriHandler = LocalUriHandler.current
 
     LaunchedEffect(viewModel) {
         viewModel.effects.collect { effect ->
@@ -62,6 +65,16 @@ public fun SettingsRoute(
                             getString(Res.string.settings_snackbar_generic_error, msg.message)
                     }
                     snackbarHostState.showSnackbar(message)
+                }
+                is SettingsEffect.NavigateToAuth -> {
+                    onNavigateToAuth()
+                }
+                is SettingsEffect.OpenUri -> {
+                    try {
+                        uriHandler.openUri(effect.uri)
+                    } catch (_: Exception) {
+                        // Ignore uri opening failure gracefully
+                    }
                 }
             }
         }
@@ -116,6 +129,20 @@ public fun SettingsScreen(
                 onSelectLanguage = { onAction(SettingsAction.SelectLanguage(it)) }
             )
 
+            Spacer(modifier = Modifier.height(24.dp))
+
+            AboutAndSupportCard(
+                onOpenUri = { onAction(SettingsAction.OpenUri(it)) }
+            )
+
+            Spacer(modifier = Modifier.height(24.dp))
+
+            AccountActionsCard(
+                account = state.account,
+                onLogOut = { onAction(SettingsAction.ClickLogOut) },
+                onDeleteAccount = { onAction(SettingsAction.ClickDeleteAccount) }
+            )
+
             Spacer(modifier = Modifier.height(32.dp))
         }
 
@@ -133,6 +160,14 @@ public fun SettingsScreen(
                 onSave = { startTime, endTime ->
                     onAction(SettingsAction.SaveQuietHours(startTime = startTime, endTime = endTime))
                 }
+            )
+        }
+
+        if (state.isDeleteDialogOpen) {
+            DeleteAccountConfirmationDialog(
+                isDeleting = state.isDeletingAccount,
+                onDismiss = { onAction(SettingsAction.DismissDeleteAccountDialog) },
+                onConfirm = { onAction(SettingsAction.ConfirmDeleteAccount) }
             )
         }
     }

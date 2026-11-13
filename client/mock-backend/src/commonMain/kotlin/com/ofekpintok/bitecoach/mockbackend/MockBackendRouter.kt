@@ -640,6 +640,13 @@ public class MockBackendRouter(
             val userJson = accountsById[userId]?.userJson ?: currentUserJson
             respondJson(userJson, HttpStatusCode.OK)
         }
+        register(HttpMethod.Delete, "/users/me") { request ->
+            val userId = resolveUserId(request)
+            accountsById.remove(userId)?.let { acc ->
+                accountsByEmail.remove(acc.email)
+            }
+            respondJson("{}", HttpStatusCode.NoContent)
+        }
         register(HttpMethod.Put, "/users/me/goals") { request ->
             val userId = resolveUserId(request)
             val bodyText = request.body.toByteArray().decodeToString()

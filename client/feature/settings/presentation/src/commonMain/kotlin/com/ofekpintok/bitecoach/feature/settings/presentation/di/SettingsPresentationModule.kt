@@ -1,6 +1,8 @@
 package com.ofekpintok.bitecoach.feature.settings.presentation.di
 
 import com.ofekpintok.bitecoach.feature.settings.domain.DefaultMockNotificationTrigger
+import com.ofekpintok.bitecoach.feature.settings.domain.DeleteAccountUseCase
+import com.ofekpintok.bitecoach.feature.settings.domain.LogOutFromSettingsUseCase
 import com.ofekpintok.bitecoach.feature.settings.domain.MockNotificationTrigger
 import com.ofekpintok.bitecoach.feature.settings.domain.QuietHoursEvaluator
 import com.ofekpintok.bitecoach.feature.settings.presentation.SettingsViewModel
@@ -20,10 +22,21 @@ public val settingsPresentationModule: Module = module {
             timeZoneProvider = get()
         )
     }
+    single { LogOutFromSettingsUseCase(sessionProvider = get()) }
+    single {
+        DeleteAccountUseCase(
+            settingsRepository = get(),
+            sessionProvider = get()
+        )
+    }
     viewModel {
         SettingsViewModel(
             settingsRepository = get(),
             mockNotificationTrigger = get(),
+            userSummaryProvider = get(),
+            sessionProvider = get(),
+            logOutUseCase = get(),
+            deleteAccountUseCase = get(),
             quietHoursEvaluator = get(),
             dispatcherProvider = get()
         )

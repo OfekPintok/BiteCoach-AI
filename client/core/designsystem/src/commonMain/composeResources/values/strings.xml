@@ -315,5 +315,22 @@
     <string name="settings_language_system">System</string>
     <string name="settings_language_english">English</string>
     <string name="settings_language_hebrew">עברית</string>
+
+    <!-- Settings (Epic 7 Slice 3: Identity, Legal & Account Actions) -->
+    <string name="settings_section_about_support">ABOUT &amp; SUPPORT</string>
+    <string name="settings_send_feedback">Send Feedback / Report a Bug</string>
+    <string name="settings_privacy_policy">Privacy Policy</string>
+    <string name="settings_terms_of_service">Terms of Service</string>
+    <string name="settings_app_version">App Version</string>
+    <string name="settings_version_value">v1.0.0</string>
+    <string name="settings_section_account">ACCOUNT</string>
+    <string name="settings_account_provider_email">Email Account</string>
+    <string name="settings_account_provider_google">Google Account</string>
+    <string name="settings_logout">Log Out</string>
+    <string name="settings_delete_account">Delete Account</string>
+    <string name="settings_delete_dialog_title">Delete Account?</string>
+    <string name="settings_delete_dialog_body">This action is permanent and cannot be undone. All your meals, goals, stats, and coach history will be permanently erased.</string>
+    <string name="settings_delete_dialog_confirm">Delete Permanently</string>
+    <string name="settings_delete_dialog_deleting">Deleting...</string>
 </resources>
 

@@ -1,5 +1,6 @@
 package com.ofekpintok.bitecoach.feature.settings.domain
 
+import com.ofekpintok.bitecoach.feature.auth.api.SessionProvider
 import com.ofekpintok.bitecoach.feature.settings.api.AppLanguage
 import com.ofekpintok.bitecoach.feature.settings.api.CoachNotificationType
 import com.ofekpintok.bitecoach.feature.settings.api.LanguagePreferenceProvider
@@ -14,6 +15,28 @@ public interface SettingsRepository : LanguagePreferenceProvider {
     public suspend fun setHydrationAlertsEnabled(enabled: Boolean): Result<Unit>
     public suspend fun setQuietHours(quietHours: QuietHours): Result<Unit>
     public suspend fun setAppLanguage(language: AppLanguage): Result<Unit>
+    public suspend fun deleteAccount(): Result<Unit>
+}
+
+public class LogOutFromSettingsUseCase(
+    private val sessionProvider: SessionProvider
+) {
+    public suspend operator fun invoke(): Result<Unit> = runCatching {
+        sessionProvider.clearSession()
+    }
+}
+
+public class DeleteAccountUseCase(
+    private val settingsRepository: SettingsRepository,
+    private val sessionProvider: SessionProvider
+) {
+    public suspend operator fun invoke(): Result<Unit> {
+        val result = settingsRepository.deleteAccount()
+        if (result.isSuccess) {
+            sessionProvider.clearSession()
+        }
+        return result
+    }
 }
 
 public interface MockNotificationTrigger {
