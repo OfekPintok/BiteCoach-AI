@@ -41,6 +41,7 @@ import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
 import com.ofekpintok.bitecoach.core.designsystem.BcCard
 import com.ofekpintok.bitecoach.core.designsystem.BiteCoachColors
+import com.ofekpintok.bitecoach.core.designsystem.LocalTopBarHeight
 import com.ofekpintok.bitecoach.core.designsystem.resources.Res
 import com.ofekpintok.bitecoach.core.designsystem.resources.action_retry
 import com.ofekpintok.bitecoach.core.designsystem.resources.stats_badge_calorie_3d_desc
@@ -104,11 +105,17 @@ public fun StatsScreen(
         onRefresh = { onAction(StatsAction.Refresh) },
         modifier = modifier.fillMaxSize(),
     ) {
+        val topBarHeight = LocalTopBarHeight.current
         Column(
             modifier = Modifier
                 .fillMaxSize()
                 .verticalScroll(rememberScrollState())
-                .padding(16.dp),
+                .padding(
+                    start = 16.dp,
+                    end = 16.dp,
+                    top = topBarHeight + 16.dp,
+                    bottom = 16.dp
+                ),
             verticalArrangement = Arrangement.spacedBy(16.dp),
         ) {
             // 7-Day Activity Strip

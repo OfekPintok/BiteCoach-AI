@@ -31,6 +31,8 @@ import androidx.compose.material3.Icon
 import androidx.compose.material3.Surface
 import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
+import androidx.compose.runtime.ProvidableCompositionLocal
+import androidx.compose.runtime.compositionLocalOf
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.remember
 import androidx.compose.runtime.rememberCoroutineScope
@@ -143,6 +145,12 @@ public fun Modifier.bounceClick(
             )
         }
 }
+
+/**
+ * Provides the current height of the top bar including status bar insets.
+ * Used by edge-to-edge scrollable screens to offset their initial content below the bar.
+ */
+public val LocalTopBarHeight: ProvidableCompositionLocal<Dp> = compositionLocalOf { 56.dp }
 
 @Composable
 public fun BiteCoachTopBar(

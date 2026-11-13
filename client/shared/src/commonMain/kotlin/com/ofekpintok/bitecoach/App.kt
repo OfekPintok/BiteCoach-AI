@@ -1,5 +1,14 @@
 package com.ofekpintok.bitecoach
 
+import androidx.compose.animation.AnimatedVisibility
+import androidx.compose.animation.core.FastOutLinearInEasing
+import androidx.compose.animation.core.FastOutSlowInEasing
+import androidx.compose.animation.core.LinearOutSlowInEasing
+import androidx.compose.animation.core.tween
+import androidx.compose.animation.fadeIn
+import androidx.compose.animation.fadeOut
+import androidx.compose.animation.slideInVertically
+import androidx.compose.animation.slideOutVertically
 import androidx.compose.foundation.background
 import androidx.compose.foundation.clickable
 import androidx.compose.foundation.layout.Arrangement
@@ -7,6 +16,8 @@ import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.Spacer
+import androidx.compose.foundation.layout.WindowInsets
+import androidx.compose.foundation.layout.asPaddingValues
 import androidx.compose.foundation.layout.fillMaxHeight
 import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.fillMaxWidth
@@ -14,6 +25,7 @@ import androidx.compose.foundation.layout.height
 import androidx.compose.foundation.layout.navigationBarsPadding
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
+import androidx.compose.foundation.layout.statusBars
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.material3.DrawerValue
 import androidx.compose.material3.Icon
@@ -36,7 +48,11 @@ import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
+import androidx.compose.ui.geometry.Offset
 import androidx.compose.ui.graphics.vector.ImageVector
+import androidx.compose.ui.input.nestedscroll.NestedScrollConnection
+import androidx.compose.ui.input.nestedscroll.NestedScrollSource
+import androidx.compose.ui.input.nestedscroll.nestedScroll
 import androidx.compose.ui.platform.LocalLayoutDirection
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.style.TextOverflow
@@ -49,6 +65,7 @@ import com.ofekpintok.bitecoach.core.designsystem.BiteCoachColors
 import com.ofekpintok.bitecoach.core.designsystem.BiteCoachIcons
 import com.ofekpintok.bitecoach.core.designsystem.BiteCoachTheme
 import com.ofekpintok.bitecoach.core.designsystem.BiteCoachTopBar
+import com.ofekpintok.bitecoach.core.designsystem.LocalTopBarHeight
 import com.ofekpintok.bitecoach.core.designsystem.resources.Res
 import com.ofekpintok.bitecoach.core.designsystem.resources.app_title
 import com.ofekpintok.bitecoach.core.designsystem.resources.cd_navigate_back
@@ -179,7 +196,13 @@ public fun App(
             else -> stringResource(Res.string.app_title)
         }
 
-        CompositionLocalProvider(LocalLayoutDirection provides layoutDirection) {
+        val statusBarTop = WindowInsets.statusBars.asPaddingValues().calculateTopPadding()
+        val topBarTotalHeight = 56.dp + statusBarTop
+
+        CompositionLocalProvider(
+            LocalLayoutDirection provides layoutDirection,
+            LocalTopBarHeight provides if (isFullScreenGate) 0.dp else topBarTotalHeight,
+        ) {
             BiteCoachTheme {
                 if (isFullScreenGate) {
                     Box(
@@ -226,6 +249,26 @@ public fun App(
                         }
                     }
                 } else {
+                    var isTopBarVisible by remember { mutableStateOf(true) }
+
+                    val nestedScrollConnection = remember {
+                        object : NestedScrollConnection {
+                            override fun onPreScroll(available: Offset, source: NestedScrollSource): Offset {
+                                val delta = available.y
+                                if (delta < -8f) {
+                                    isTopBarVisible = false
+                                } else if (delta > 8f) {
+                                    isTopBarVisible = true
+                                }
+                                return Offset.Zero
+                            }
+                        }
+                    }
+
+                    LaunchedEffect(currentKey) {
+                        isTopBarVisible = true
+                    }
+
                     ModalNavigationDrawer(
                         drawerState = drawerState,
                         drawerContent = {
@@ -244,79 +287,98 @@ public fun App(
                         }
                     ) {
                         Scaffold(
-                            modifier = Modifier.fillMaxSize(),
-                            containerColor = BiteCoachColors.BackgroundSlate,
-                            topBar = {
-                            val isSettings = currentKey is SettingsKey
-                            BiteCoachTopBar(
-                                title = topBarTitle,
-                                navigationIcon = if (isSettings) BiteCoachIcons.ArrowBack else BiteCoachIcons.Menu,
-                                navigationContentDescription = if (isSettings) {
-                                    stringResource(Res.string.cd_navigate_back)
-                                } else {
-                                    stringResource(Res.string.cd_open_drawer_menu)
-                                },
-                                onMenuClick = {
-                                    if (isSettings) {
-                                        navigator.popBack()
-                                    } else {
-                                        onOpenDrawer()
-                                        coroutineScope.launch { drawerState.open() }
-                                    }
-                                }
-                            )
-                        },
-                        bottomBar = {
-                            if (currentKey !is SettingsKey) {
-                                BiteCoachBottomBar(
-                                    isLogSelected = currentKey is LogKey,
-                                    isProfileSelected = currentKey is ProfileKey,
-                                    isStatsSelected = currentKey is StatsKey,
-                                    onSelectLog = { navigator.switchTopLevel(LogKey()) },
-                                    onSelectProfile = { navigator.switchTopLevel(ProfileKey(ProfileMode.TAB)) },
-                                    onSelectStats = { navigator.switchTopLevel(StatsKey) }
-                                )
-                            }
-                        }
-                    ) { innerPadding ->
-                        Box(
                             modifier = Modifier
                                 .fillMaxSize()
-                                .padding(innerPadding)
-                        ) {
-                            when (val key = currentKey) {
-                                is LogKey -> {
-                                    FeedRoute(
-                                        dateIso = key.dateIso,
-                                        quickSuggestionsSlot = if (!key.isReadOnly && suggestionsSlot != null) {
-                                            { onShowMessage ->
-                                                suggestionsSlot.InputSuggestionsRow(onShowMessage = onShowMessage)
-                                            }
+                                .nestedScroll(nestedScrollConnection),
+                            containerColor = BiteCoachColors.BackgroundSlate,
+                            bottomBar = {
+                                if (currentKey !is SettingsKey) {
+                                    BiteCoachBottomBar(
+                                        isLogSelected = currentKey is LogKey,
+                                        isProfileSelected = currentKey is ProfileKey,
+                                        isStatsSelected = currentKey is StatsKey,
+                                        onSelectLog = { navigator.switchTopLevel(LogKey()) },
+                                        onSelectProfile = { navigator.switchTopLevel(ProfileKey(ProfileMode.TAB)) },
+                                        onSelectStats = { navigator.switchTopLevel(StatsKey) }
+                                    )
+                                }
+                            }
+                        ) { innerPadding ->
+                            Box(
+                                modifier = Modifier
+                                    .fillMaxSize()
+                                    .padding(bottom = innerPadding.calculateBottomPadding())
+                            ) {
+                                Box(modifier = Modifier.fillMaxSize()) {
+                                    when (val key = currentKey) {
+                                        is LogKey -> {
+                                            FeedRoute(
+                                                dateIso = key.dateIso,
+                                                quickSuggestionsSlot = if (!key.isReadOnly && suggestionsSlot != null) {
+                                                    { onShowMessage ->
+                                                        suggestionsSlot.InputSuggestionsRow(onShowMessage = onShowMessage)
+                                                    }
+                                                } else {
+                                                    null
+                                                },
+                                                emptyStateSuggestionsSlot = if (!key.isReadOnly && suggestionsSlot != null) {
+                                                    {
+                                                        suggestionsSlot.EmptyStateSuggestions()
+                                                    }
+                                                } else {
+                                                    null
+                                                }
+                                            )
+                                        }
+                                        is ProfileKey -> {
+                                            ProfileRoute(mode = key.mode)
+                                        }
+                                        is StatsKey -> {
+                                            statsTabSlot?.Content(Modifier.fillMaxSize()) ?: StatsRoute()
+                                        }
+                                        is SettingsKey -> {
+                                            SettingsRoute(
+                                                onNavigateBack = { navigator.popBack() },
+                                                modifier = Modifier.fillMaxSize()
+                                            )
+                                        }
+                                        else -> Unit
+                                    }
+                                }
+
+                                AnimatedVisibility(
+                                    visible = isTopBarVisible,
+                                    enter = fadeIn(animationSpec = tween(180, easing = LinearOutSlowInEasing)) +
+                                        slideInVertically(
+                                            animationSpec = tween(220, easing = FastOutSlowInEasing),
+                                            initialOffsetY = { -it }
+                                        ),
+                                    exit = fadeOut(animationSpec = tween(150, easing = FastOutLinearInEasing)) +
+                                        slideOutVertically(
+                                            animationSpec = tween(180, easing = FastOutLinearInEasing),
+                                            targetOffsetY = { -it }
+                                        ),
+                                    modifier = Modifier.align(Alignment.TopCenter)
+                                ) {
+                                    val isSettings = currentKey is SettingsKey
+                                    BiteCoachTopBar(
+                                        title = topBarTitle,
+                                        navigationIcon = if (isSettings) BiteCoachIcons.ArrowBack else BiteCoachIcons.Menu,
+                                        navigationContentDescription = if (isSettings) {
+                                            stringResource(Res.string.cd_navigate_back)
                                         } else {
-                                            null
+                                            stringResource(Res.string.cd_open_drawer_menu)
                                         },
-                                        emptyStateSuggestionsSlot = if (!key.isReadOnly && suggestionsSlot != null) {
-                                            {
-                                                suggestionsSlot.EmptyStateSuggestions()
+                                        onMenuClick = {
+                                            if (isSettings) {
+                                                navigator.popBack()
+                                            } else {
+                                                onOpenDrawer()
+                                                coroutineScope.launch { drawerState.open() }
                                             }
-                                        } else {
-                                            null
                                         }
                                     )
                                 }
-                                is ProfileKey -> {
-                                    ProfileRoute(mode = key.mode)
-                                }
-                                is StatsKey -> {
-                                    statsTabSlot?.Content(Modifier.fillMaxSize()) ?: StatsRoute()
-                                }
-                                is SettingsKey -> {
-                                    SettingsRoute(
-                                        onNavigateBack = { navigator.popBack() },
-                                        modifier = Modifier.fillMaxSize()
-                                    )
-                                }
-                                else -> Unit
                             }
                         }
                     }
@@ -324,7 +386,6 @@ public fun App(
             }
         }
     }
-}
 }
 
 @Composable

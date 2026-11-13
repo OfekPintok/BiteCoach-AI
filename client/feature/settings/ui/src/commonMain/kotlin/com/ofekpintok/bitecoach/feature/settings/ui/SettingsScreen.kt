@@ -21,6 +21,7 @@ import androidx.compose.ui.Modifier
 import androidx.compose.ui.unit.dp
 import androidx.lifecycle.compose.collectAsStateWithLifecycle
 import com.ofekpintok.bitecoach.core.designsystem.BiteCoachColors
+import com.ofekpintok.bitecoach.core.designsystem.LocalTopBarHeight
 import com.ofekpintok.bitecoach.core.designsystem.resources.Res
 import com.ofekpintok.bitecoach.core.designsystem.resources.settings_snackbar_generic_error
 import com.ofekpintok.bitecoach.core.designsystem.resources.settings_snackbar_invalid_time_format
@@ -88,11 +89,17 @@ public fun SettingsScreen(
             .fillMaxSize()
             .background(BiteCoachColors.BackgroundSlate)
     ) {
+        val topBarHeight = LocalTopBarHeight.current
         Column(
             modifier = Modifier
                 .fillMaxSize()
                 .verticalScroll(rememberScrollState())
-                .padding(horizontal = 16.dp, vertical = 20.dp)
+                .padding(
+                    start = 16.dp,
+                    end = 16.dp,
+                    top = topBarHeight + 20.dp,
+                    bottom = 20.dp
+                )
         ) {
             ProactiveCoachNotificationsCard(
                 state = state,

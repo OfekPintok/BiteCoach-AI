@@ -109,6 +109,7 @@ import com.ofekpintok.bitecoach.core.designsystem.BiteCoachIcons
 import com.ofekpintok.bitecoach.core.designsystem.BiteCoachTheme
 import com.ofekpintok.bitecoach.core.designsystem.KcalBadge
 import com.ofekpintok.bitecoach.core.designsystem.LinearMeter
+import com.ofekpintok.bitecoach.core.designsystem.LocalTopBarHeight
 import com.ofekpintok.bitecoach.core.designsystem.SegmentedHydrationBar
 import com.ofekpintok.bitecoach.core.designsystem.ShimmerBox
 import com.ofekpintok.bitecoach.core.designsystem.bounceClick
@@ -315,9 +316,7 @@ public fun FeedScreen(
             .background(BiteCoachColors.BackgroundSlate)
     ) {
         Column(modifier = Modifier.fillMaxSize()) {
-            if (state.mode.isReadOnly) {
-                ReadOnlyDateBanner(dateIso = state.mode.date.toString())
-            }
+            val topBarHeight = LocalTopBarHeight.current
 
             LazyColumn(
                 state = listState,
@@ -327,11 +326,17 @@ public fun FeedScreen(
                 contentPadding = PaddingValues(
                     start = 16.dp,
                     end = 16.dp,
-                    top = 12.dp,
+                    top = topBarHeight + 12.dp,
                     bottom = 20.dp
                 ),
                 verticalArrangement = Arrangement.spacedBy(12.dp)
             ) {
+                if (state.mode.isReadOnly) {
+                    item(key = "readonly_banner") {
+                        ReadOnlyDateBanner(dateIso = state.mode.date.toString())
+                    }
+                }
+
                 item(
                     key = "hud_header",
                     contentType = "hud_header"

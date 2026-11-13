@@ -51,6 +51,7 @@ import com.ofekpintok.bitecoach.core.designsystem.BcCard
 import com.ofekpintok.bitecoach.core.designsystem.BiteCoachColors
 import com.ofekpintok.bitecoach.core.designsystem.BiteCoachIcons
 import com.ofekpintok.bitecoach.core.designsystem.BiteCoachTheme
+import com.ofekpintok.bitecoach.core.designsystem.LocalTopBarHeight
 import com.ofekpintok.bitecoach.core.designsystem.resources.Res
 import com.ofekpintok.bitecoach.core.designsystem.resources.action_retry
 import com.ofekpintok.bitecoach.core.designsystem.resources.cd_close_modal
@@ -201,11 +202,17 @@ public fun ProfileScreen(
                     onRefresh = { onAction(ProfileAction.Refresh) },
                     modifier = Modifier.fillMaxSize()
                 ) {
+                    val topBarHeight = LocalTopBarHeight.current
                     Column(
                         modifier = Modifier
                             .fillMaxSize()
                             .verticalScroll(rememberScrollState())
-                            .padding(horizontal = 16.dp, vertical = 16.dp),
+                            .padding(
+                                start = 16.dp,
+                                end = 16.dp,
+                                top = topBarHeight + 16.dp,
+                                bottom = 16.dp
+                            ),
                         verticalArrangement = Arrangement.spacedBy(16.dp)
                     ) {
                         SmartTargetsBannerCard(
