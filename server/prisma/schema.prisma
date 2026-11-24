@@ -1,8 +1,74 @@
 generator client {
-  provider = "prisma-client-js"
+  provider = "prisma-client"
+  output   = "../src/generated/prisma"
 }
 
 datasource db {
   provider = "postgresql"
-  url      = env("DATABASE_URL")
+}
+
+model User {
+  id                      String   @id @default(cuid())
+  email                   String   @unique
+  passwordHash            String?  // Nullable for Google/Apple OAuth users
+  authProvider            String   @default("EMAIL") // "EMAIL" | "GOOGLE" | "APPLE"
+  name                    String   @default("")
+  goalsConfigured         Boolean  @default(false)
+
+  // Daily macro & hydration targets (initialized to sensible middle defaults)
+  dailyCalories           Int      @default(2000)
+  dailyProteinGrams       Float    @default(150.0)
+  dailyCarbsGrams         Float    @default(200.0)
+  dailyFatGrams           Float    @default(67.0)
+  dailyWaterMl            Int      @default(2500)
+
+  // Structured profile & settings payloads (JSONB)
+  bodyMetrics             Json?    // { sex, ageYears, heightCm, weightKg, activityLevel, objective }
+  notificationPreferences Json     @default("{\"skippedMealsEnabled\":true,\"hydrationAlertsEnabled\":true,\"quietHours\":{\"startTime\":\"22:00\",\"endTime\":\"08:00\"}}")
+  languagePreference      String   @default("en") // "en" | "he"
+  timezone                String   @default("UTC")
+
+  createdAt               DateTime @default(now())
+  updatedAt               DateTime @updatedAt
+
+  meals                   Meal[]
+  hydrationLogs           HydrationLog[]
+}
+
+model Meal {
+  id                   String   @id @default(cuid()) // Exposed as `serverId` to client
+  userId               String
+  clientId             String   // Client-generated UUID for offline idempotency
+  timestampEpochMillis BigInt   // BigInt required for 13-digit JS epoch milliseconds
+
+  rawInput             String
+  openingText          String
+  items                Json     // JSONB array of MealItemDto
+  totals               Json     // JSONB MacroTotalsDto { calories, proteinGrams, carbsGrams, fatGrams, waterMl }
+  coachTip             String   @default("")
+  note                 String?
+  source               String   @default("AI") // "AI" | "MANUAL_EDITED"
+  chatInteractions     Json     @default("[]") // JSONB array of { id, rawInput, openingText, timestampEpochMillis }
+
+  createdAt            DateTime @default(now())
+  updatedAt            DateTime @updatedAt
+
+  user                 User     @relation(fields: [userId], references: [id], onDelete: Cascade)
+
+  @@unique([userId, clientId])
+  @@index([userId, timestampEpochMillis])
+}
+
+model HydrationLog {
+  id        String   @id @default(cuid())
+  userId    String
+  date      String   // Calendar date string in user's local timezone: "YYYY-MM-DD"
+  waterMl   Int      @default(0)
+
+  createdAt DateTime @default(now())
+  updatedAt DateTime @updatedAt
+
+  user      User     @relation(fields: [userId], references: [id], onDelete: Cascade)
+
+  @@unique([userId, date])
 }
