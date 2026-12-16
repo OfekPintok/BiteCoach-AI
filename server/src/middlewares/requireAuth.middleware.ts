@@ -26,13 +26,19 @@ export const requireAuth = (req: Request, _res: Response, next: NextFunction) =>
         throw new AppError('Missing token', 401)
     }
 
+    let decoded: string | jwt.JwtPayload;
     try {
-        const decoded = jwt.verify(accessToken, env.JWT_SECRET) as JwtPayload
-        req.userId = decoded.userId
-        next()
-    } catch (e) {
-        throw new AppError('Invalid or expired token', 401)
+        decoded = jwt.verify(accessToken, env.JWT_SECRET);
+    } catch {
+        throw new AppError('Invalid or expired token', 401);
     }
+
+    if (typeof decoded === 'string' || typeof decoded.userId !== 'string' || !decoded.userId) {
+        throw new AppError('Invalid token payload', 401);
+    }
+
+    req.userId = decoded.userId;
+    next();
 };
 
 export interface AuthenticatedRequest extends Request {
