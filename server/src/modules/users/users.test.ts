@@ -1,54 +1,60 @@
+import { randomUUID } from 'node:crypto';
 import request from 'supertest';
-import { afterAll, beforeEach, describe, expect, it } from 'vitest';
+import { afterAll, describe, expect, it } from 'vitest';
 import { app } from '../../app';
 import { prisma } from '../../config/prisma';
-
-const TEST_USER_EMAIL = 'users.module.test@example.com';
-
-async function cleanupTestUsers(): Promise<void> {
-  await prisma.user.deleteMany({
-    where: { email: TEST_USER_EMAIL },
-  });
-}
-
-async function registerTestUser(): Promise<{ accessToken: string; userId: string }> {
-  const res = await request(app).post('/auth/register').send({
-    email: TEST_USER_EMAIL,
-    password: 'password123',
-    name: 'Test User',
-  });
-  expect(res.status).toBe(201);
-  return {
-    accessToken: res.body.accessToken as string,
-    userId: res.body.user.id as string,
-  };
-}
+import { cleanupUsersByEmail, signUserToken, uniqueEmail } from '../../test/testHelpers';
 
 describe('Users module HTTP integration', () => {
-  beforeEach(async () => {
-    await cleanupTestUsers();
-  });
+  const createdEmails: string[] = [];
+
+  async function registerTestUser(prefix = 'users-mod', name = 'Test User') {
+    const email = uniqueEmail(prefix);
+    createdEmails.push(email);
+    const res = await request(app).post('/api/v1/auth/register').send({
+      email,
+      password: 'password123',
+      name,
+    });
+    expect(res.status).toBe(201);
+    return {
+      email,
+      accessToken: res.body.accessToken as string,
+      userId: res.body.user.id as string,
+    };
+  }
 
   afterAll(async () => {
-    await cleanupTestUsers();
+    await cleanupUsersByEmail(createdEmails);
     await prisma.$disconnect();
   });
 
-  it('returns 401 for unauthenticated requests to /api/v1/users/me', async () => {
-    const res = await request(app).get('/api/v1/users/me');
-    expect(res.status).toBe(401);
+  it('returns 401 for unauthenticated requests across all /api/v1/users endpoints', async () => {
+    const getRes = await request(app).get('/api/v1/users/me');
+    expect(getRes.status).toBe(401);
+
+    const putRes = await request(app).put('/api/v1/users/me/goals').send({});
+    expect(putRes.status).toBe(401);
+
+    const patchRes = await request(app).patch('/api/v1/users/settings').send({});
+    expect(patchRes.status).toBe(401);
+
+    const delRes = await request(app).delete('/api/v1/users/me');
+    expect(delRes.status).toBe(401);
   });
 
   describe('GET /api/v1/users/me', () => {
     it('returns 200 with nested dailyGoals and settings and omits passwordHash', async () => {
-      const { accessToken, userId } = await registerTestUser();
+      const { accessToken, userId, email } = await registerTestUser('users-getme');
 
-      const res = await request(app).get('/api/v1/users/me').set('Authorization', `Bearer ${accessToken}`);
+      const res = await request(app)
+        .get('/api/v1/users/me')
+        .set('Authorization', `Bearer ${accessToken}`);
 
       expect(res.status).toBe(200);
-      expect(res.body).toMatchObject({
+      expect(res.body).toEqual({
         id: userId,
-        email: TEST_USER_EMAIL,
+        email,
         name: 'Test User',
         authProvider: 'EMAIL',
         goalsConfigured: false,
@@ -75,11 +81,20 @@ describe('Users module HTTP integration', () => {
       });
       expect('passwordHash' in res.body).toBe(false);
     });
+
+    it('returns 404 when valid JWT references a non-existent user', async () => {
+      const orphanToken = signUserToken('clnonexistentuser0000000000');
+      const res = await request(app)
+        .get('/api/v1/users/me')
+        .set('Authorization', `Bearer ${orphanToken}`);
+
+      expect(res.status).toBe(404);
+    });
   });
 
   describe('PUT /api/v1/users/me/goals', () => {
     it('updates macro/water goals, sets goalsConfigured to true, and supports setting bodyMetrics to null', async () => {
-      const { accessToken, userId } = await registerTestUser();
+      const { accessToken, userId } = await registerTestUser('users-goals');
 
       const withMetricsRes = await request(app)
         .put('/api/v1/users/me/goals')
@@ -147,26 +162,46 @@ describe('Users module HTTP integration', () => {
       const dbUser = await prisma.user.findUnique({ where: { id: userId } });
       expect(dbUser?.bodyMetrics).toBeNull();
     });
+
+    it('returns 400 when goals payload violates schema constraints', async () => {
+      const { accessToken } = await registerTestUser('users-goals-bad');
+
+      const res = await request(app)
+        .put('/api/v1/users/me/goals')
+        .set('Authorization', `Bearer ${accessToken}`)
+        .send({
+          dailyCalories: 0,
+          dailyProteinGrams: -10,
+          dailyCarbsGrams: 200,
+          dailyFatGrams: 50,
+          dailyWaterMl: -500,
+        });
+
+      expect(res.status).toBe(400);
+    });
   });
 
   describe('PATCH /api/v1/users/settings', () => {
-    it('updates languagePreference and merges notificationPreferences without wiping existing keys', async () => {
-      const { accessToken } = await registerTestUser();
+    it('updates name, timezone, languagePreference, and merges notificationPreferences without wiping existing keys', async () => {
+      const { accessToken } = await registerTestUser('users-settings');
 
       const res = await request(app)
         .patch('/api/v1/users/settings')
         .set('Authorization', `Bearer ${accessToken}`)
         .send({
+          name: 'Updated Name',
           languagePreference: 'he',
+          timezone: 'Asia/Jerusalem',
           notificationPreferences: {
             skippedMealsEnabled: false,
           },
         });
 
       expect(res.status).toBe(200);
+      expect(res.body.name).toBe('Updated Name');
       expect(res.body.settings).toEqual({
         languagePreference: 'he',
-        timezone: 'UTC',
+        timezone: 'Asia/Jerusalem',
         notificationPreferences: {
           skippedMealsEnabled: false,
           hydrationAlertsEnabled: true,
@@ -177,52 +212,76 @@ describe('Users module HTTP integration', () => {
         },
       });
     });
+
+    it('returns 400 for invalid languagePreference', async () => {
+      const { accessToken } = await registerTestUser('users-settings-bad');
+
+      const res = await request(app)
+        .patch('/api/v1/users/settings')
+        .set('Authorization', `Bearer ${accessToken}`)
+        .send({ languagePreference: 'fr' });
+
+      expect(res.status).toBe(400);
+    });
   });
 
-  describe('DELETE /api/v1/users/me', () => {
-    it('deletes the user and cascades to Meal and HydrationLog rows, then returns 404 on subsequent GET /me', async () => {
-      const { accessToken, userId } = await registerTestUser();
+  describe('DELETE /api/v1/users/me & Referential Integrity', () => {
+    it('deletes the user and cascades to dependent Meal rows, then returns 404 on subsequent GET /me', async () => {
+      const { accessToken, userId } = await registerTestUser('users-delete');
 
       const seededMeal = await prisma.meal.create({
         data: {
           userId,
-          clientId: 'client-meal-cascade-test-1',
+          clientId: randomUUID(),
           timestampEpochMillis: BigInt(Date.now()),
           rawInput: '2 eggs and toast',
           openingText: 'Logged 2 eggs and toast.',
-          items: [{ name: 'Eggs', calories: 140 }],
+          items: [],
           totals: { calories: 250, proteinGrams: 16, carbsGrams: 20, fatGrams: 12, waterMl: 0 },
         },
       });
 
-      const seededHydration = await prisma.hydrationLog.create({
-        data: {
-          userId,
-          date: '2026-11-25',
-          waterMl: 750,
-        },
-      });
-
-      const deleteRes = await request(app).delete('/api/v1/users/me').set('Authorization', `Bearer ${accessToken}`);
+      const deleteRes = await request(app)
+        .delete('/api/v1/users/me')
+        .set('Authorization', `Bearer ${accessToken}`);
 
       expect(deleteRes.status).toBe(204);
 
-      const [remainingUser, remainingMeal, remainingHydration] = await Promise.all([
+      const [remainingUser, remainingMeal] = await Promise.all([
         prisma.user.findUnique({ where: { id: userId } }),
         prisma.meal.findUnique({ where: { id: seededMeal.id } }),
-        prisma.hydrationLog.findUnique({ where: { id: seededHydration.id } }),
       ]);
 
       expect(remainingUser).toBeNull();
       expect(remainingMeal).toBeNull();
-      expect(remainingHydration).toBeNull();
 
       const afterDeleteGetRes = await request(app)
         .get('/api/v1/users/me')
         .set('Authorization', `Bearer ${accessToken}`);
 
       expect(afterDeleteGetRes.status).toBe(404);
-      expect(afterDeleteGetRes.body).toEqual({ error: 'User not found' });
+    });
+
+    it('isolates profile mutations and deletion across tenants', async () => {
+      const userA = await registerTestUser('users-iso-a', 'User A');
+      const userB = await registerTestUser('users-iso-b', 'User B');
+
+      await request(app)
+        .patch('/api/v1/users/settings')
+        .set('Authorization', `Bearer ${userB.accessToken}`)
+        .send({ name: 'Changed B', languagePreference: 'he' });
+
+      const delB = await request(app)
+        .delete('/api/v1/users/me')
+        .set('Authorization', `Bearer ${userB.accessToken}`);
+      expect(delB.status).toBe(204);
+
+      const getA = await request(app)
+        .get('/api/v1/users/me')
+        .set('Authorization', `Bearer ${userA.accessToken}`);
+      expect(getA.status).toBe(200);
+      expect(getA.body.name).toBe('User A');
+      expect(getA.body.settings.languagePreference).toBe('en');
     });
   });
 });

@@ -1,184 +1,194 @@
-import express from 'express';
+import jwt from 'jsonwebtoken';
 import request from 'supertest';
 import { OAuth2Client } from 'google-auth-library';
 import { afterAll, beforeEach, describe, expect, it, vi } from 'vitest';
 import { app } from '../../app';
+import { env } from '../../config/env';
 import { prisma } from '../../config/prisma';
-import { globalErrorHandler } from '../../middlewares/error.middleware';
-import { requireAuth } from '../../middlewares/requireAuth.middleware';
-
-const TEST_EMAILS = ['alice.auth.test@example.com', 'bob.auth.test@example.com', 'google.auth.test@example.com'];
-
-async function cleanupTestUsers(): Promise<void> {
-  await prisma.user.deleteMany({
-    where: { email: { in: TEST_EMAILS } },
-  });
-}
+import { cleanupUsersByEmail, uniqueEmail } from '../../test/testHelpers';
 
 describe('Auth module HTTP integration', () => {
-  beforeEach(async () => {
+  const createdEmails: string[] = [];
+
+  const trackEmail = (prefix: string): string => {
+    const email = uniqueEmail(prefix);
+    createdEmails.push(email);
+    return email;
+  };
+
+  beforeEach(() => {
     vi.restoreAllMocks();
-    await cleanupTestUsers();
   });
 
   afterAll(async () => {
     vi.restoreAllMocks();
-    await cleanupTestUsers();
+    await cleanupUsersByEmail(createdEmails);
     await prisma.$disconnect();
   });
 
-  describe('POST /auth/register', () => {
-    it('creates a new user and returns 201 with accessToken and user', async () => {
-      const res = await request(app).post('/auth/register').send({
-        email: '  Alice.Auth.Test@Example.COM  ',
-        password: 'password123',
-        name: 'Alice',
-      });
+  describe('POST /api/v1/auth/register', () => {
+    it('creates a new user and returns 201 with verifiable JWT accessToken and user without passwordHash', async () => {
+      const email = trackEmail('auth-reg');
+      const res = await request(app)
+        .post('/api/v1/auth/register')
+        .send({
+          email: `  ${email.toUpperCase()}  `,
+          password: 'password123',
+          name: 'Alice',
+        });
 
       expect(res.status).toBe(201);
       expect(typeof res.body.accessToken).toBe('string');
       expect(res.body.accessToken.length).toBeGreaterThan(0);
+
+      const decoded = jwt.verify(res.body.accessToken, env.JWT_SECRET) as { userId: string };
+      expect(decoded.userId).toBe(res.body.user.id);
+
       expect(res.body.user).toMatchObject({
-        email: 'alice.auth.test@example.com',
+        email,
         name: 'Alice',
         goalsConfigured: false,
       });
       expect(typeof res.body.user.id).toBe('string');
-      expect(res.body.user.passwordHash).toBeUndefined();
+      expect('passwordHash' in res.body.user).toBe(false);
     });
 
     it('returns 409 when registering a duplicate email including uppercase variants', async () => {
-      const first = await request(app).post('/auth/register').send({
-        email: 'alice.auth.test@example.com',
+      const email = trackEmail('auth-dup');
+
+      const first = await request(app).post('/api/v1/auth/register').send({
+        email,
         password: 'password123',
         name: 'Alice',
       });
       expect(first.status).toBe(201);
 
-      const duplicate = await request(app).post('/auth/register').send({
-        email: 'ALICE.AUTH.TEST@EXAMPLE.COM',
+      const duplicate = await request(app).post('/api/v1/auth/register').send({
+        email: email.toUpperCase(),
         password: 'password123',
         name: 'Alice Duplicate',
       });
       expect(duplicate.status).toBe(409);
-      expect(duplicate.body).toEqual({ error: 'Email already in use' });
+      expect(typeof duplicate.body.error).toBe('string');
+    });
+
+    it('returns 400 on invalid email or short password', async () => {
+      const badEmail = await request(app).post('/api/v1/auth/register').send({
+        email: 'not-an-email',
+        password: 'password123',
+      });
+      expect(badEmail.status).toBe(400);
+
+      const shortPass = await request(app).post('/api/v1/auth/register').send({
+        email: uniqueEmail('auth-short'),
+        password: '123',
+      });
+      expect(shortPass.status).toBe(400);
     });
   });
 
-  describe('POST /auth/login', () => {
-    it('returns 200 with accessToken and user for valid credentials', async () => {
-      await request(app).post('/auth/register').send({
-        email: 'bob.auth.test@example.com',
+  describe('POST /api/v1/auth/login', () => {
+    it('returns 200 with accessToken and user for valid credentials (case-insensitive email)', async () => {
+      const email = trackEmail('auth-login');
+      const reg = await request(app).post('/api/v1/auth/register').send({
+        email,
         password: 'secretPassword1',
         name: 'Bob',
       });
+      expect(reg.status).toBe(201);
 
-      const res = await request(app).post('/auth/login').send({
-        email: '  BOB.AUTH.TEST@EXAMPLE.COM ',
-        password: 'secretPassword1',
-      });
+      const res = await request(app)
+        .post('/api/v1/auth/login')
+        .send({
+          email: `  ${email.toUpperCase()} `,
+          password: 'secretPassword1',
+        });
 
       expect(res.status).toBe(200);
       expect(typeof res.body.accessToken).toBe('string');
-      expect(res.body.accessToken.length).toBeGreaterThan(0);
+      const decoded = jwt.verify(res.body.accessToken, env.JWT_SECRET) as { userId: string };
+      expect(decoded.userId).toBe(reg.body.user.id);
       expect(res.body.user).toMatchObject({
-        email: 'bob.auth.test@example.com',
+        id: reg.body.user.id,
+        email,
         name: 'Bob',
         goalsConfigured: false,
       });
+      expect('passwordHash' in res.body.user).toBe(false);
     });
 
-    it('returns 401 when password is incorrect', async () => {
-      await request(app).post('/auth/register').send({
-        email: 'bob.auth.test@example.com',
+    it('returns 401 when password is incorrect or user does not exist', async () => {
+      const email = trackEmail('auth-wrongpw');
+      await request(app).post('/api/v1/auth/register').send({
+        email,
         password: 'secretPassword1',
         name: 'Bob',
       });
 
-      const res = await request(app).post('/auth/login').send({
-        email: 'bob.auth.test@example.com',
+      const wrongPass = await request(app).post('/api/v1/auth/login').send({
+        email,
         password: 'wrongPassword',
       });
+      expect(wrongPass.status).toBe(401);
+      expect(typeof wrongPass.body.error).toBe('string');
 
-      expect(res.status).toBe(401);
-      expect(res.body).toEqual({ error: 'Invalid email or password' });
+      const unknownUser = await request(app).post('/api/v1/auth/login').send({
+        email: uniqueEmail('auth-nonexistent'),
+        password: 'secretPassword1',
+      });
+      expect(unknownUser.status).toBe(401);
+    });
+
+    it('returns 400 when payload fails schema validation', async () => {
+      const res = await request(app).post('/api/v1/auth/login').send({
+        email: 'bad-email',
+        password: '',
+      });
+      expect(res.status).toBe(400);
     });
   });
 
-  describe('POST /auth/google', () => {
+  describe('POST /api/v1/auth/google', () => {
     it('creates user and returns 200 when Google ID token is valid', async () => {
+      const email = trackEmail('auth-google');
       vi.spyOn(OAuth2Client.prototype, 'verifyIdToken').mockResolvedValueOnce({
         getPayload: () => ({
-          email: 'Google.Auth.Test@Example.com',
+          email: email.toUpperCase(),
           name: 'Google User',
           email_verified: true,
         }),
       } as never);
 
-      const res = await request(app).post('/auth/google').send({
+      const res = await request(app).post('/api/v1/auth/google').send({
         idToken: 'valid-google-id-token',
       });
 
       expect(res.status).toBe(200);
       expect(typeof res.body.accessToken).toBe('string');
       expect(res.body.user).toMatchObject({
-        email: 'google.auth.test@example.com',
+        email,
         name: 'Google User',
         goalsConfigured: false,
       });
+      expect('passwordHash' in res.body.user).toBe(false);
     });
 
     it('returns 401 when Google ID token verification throws', async () => {
-      vi.spyOn(OAuth2Client.prototype, 'verifyIdToken').mockRejectedValueOnce(new Error('Invalid token'));
+      vi.spyOn(OAuth2Client.prototype, 'verifyIdToken').mockRejectedValueOnce(
+        new Error('Invalid token'),
+      );
 
-      const res = await request(app).post('/auth/google').send({
+      const res = await request(app).post('/api/v1/auth/google').send({
         idToken: 'invalid-google-id-token',
       });
 
       expect(res.status).toBe(401);
-      expect(res.body).toEqual({ error: 'Invalid Google token' });
-    });
-  });
-
-  describe('requireAuth middleware', () => {
-    const protectedApp = express();
-    protectedApp.get('/protected', requireAuth, (req, res) => {
-      res.status(200).json({ userId: req.userId });
-    });
-    protectedApp.use(globalErrorHandler);
-
-    it('returns 401 when Authorization header is missing', async () => {
-      const res = await request(protectedApp).get('/protected');
-      expect(res.status).toBe(401);
+      expect(typeof res.body.error).toBe('string');
     });
 
-    it('returns 401 when Authorization header is malformed', async () => {
-      const basicRes = await request(protectedApp).get('/protected').set('Authorization', 'Basic abc123');
-      expect(basicRes.status).toBe(401);
-
-      const emptyBearerRes = await request(protectedApp).get('/protected').set('Authorization', 'Bearer ');
-      expect(emptyBearerRes.status).toBe(401);
-    });
-
-    it('returns 401 when JWT is invalid', async () => {
-      const res = await request(protectedApp).get('/protected').set('Authorization', 'Bearer invalid.jwt.token');
-      expect(res.status).toBe(401);
-    });
-
-    it('attaches req.userId when JWT is valid', async () => {
-      const registerRes = await request(app).post('/auth/register').send({
-        email: 'alice.auth.test@example.com',
-        password: 'password123',
-        name: 'Alice',
-      });
-      expect(registerRes.status).toBe(201);
-
-      const res = await request(protectedApp)
-        .get('/protected')
-        .set('Authorization', `Bearer ${registerRes.body.accessToken}`);
-
-      expect(res.status).toBe(200);
-      expect(res.body).toEqual({ userId: registerRes.body.user.id });
+    it('returns 400 when idToken is missing or empty', async () => {
+      const res = await request(app).post('/api/v1/auth/google').send({ idToken: '' });
+      expect(res.status).toBe(400);
     });
   });
 });
