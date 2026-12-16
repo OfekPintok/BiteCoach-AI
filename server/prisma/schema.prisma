@@ -8,7 +8,7 @@ datasource db {
 }
 
 model User {
-  id                      String   @id @default(cuid())
+  id                      String   @id @default(cuid(2))
   email                   String   @unique
   passwordHash            String?  // Nullable for Google/Apple OAuth users
   authProvider            String   @default("EMAIL") // "EMAIL" | "GOOGLE" | "APPLE"
@@ -32,11 +32,10 @@ model User {
   updatedAt               DateTime @updatedAt
 
   meals                   Meal[]
-  hydrationLogs           HydrationLog[]
 }
 
 model Meal {
-  id                   String   @id @default(cuid()) // Exposed as `serverId` to client
+  id                   String   @id @default(cuid(2)) // Exposed as `serverId` to client
   userId               String
   clientId             String   // Client-generated UUID for offline idempotency
   timestampEpochMillis BigInt   // BigInt required for 13-digit JS epoch milliseconds
@@ -57,18 +56,4 @@ model Meal {
 
   @@unique([userId, clientId])
   @@index([userId, timestampEpochMillis])
-}
-
-model HydrationLog {
-  id        String   @id @default(cuid())
-  userId    String
-  date      String   // Calendar date string in user's local timezone: "YYYY-MM-DD"
-  waterMl   Int      @default(0)
-
-  createdAt DateTime @default(now())
-  updatedAt DateTime @updatedAt
-
-  user      User     @relation(fields: [userId], references: [id], onDelete: Cascade)
-
-  @@unique([userId, date])
 }
