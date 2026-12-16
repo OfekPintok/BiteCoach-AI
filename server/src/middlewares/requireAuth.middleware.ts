@@ -1,4 +1,4 @@
-import { Request, Response, NextFunction } from 'express';
+import { Request, Response, NextFunction, RequestHandler } from 'express';
 import jwt from 'jsonwebtoken';
 import { env } from '../config/env';
 import { AppError } from '../core/AppError';
@@ -33,4 +33,27 @@ export const requireAuth = (req: Request, _res: Response, next: NextFunction) =>
     } catch (e) {
         throw new AppError('Invalid or expired token', 401)
     }
+};
+
+export interface AuthenticatedRequest extends Request {
+    userId: string;
+}
+
+type AuthenticatedHandler = (
+    req: AuthenticatedRequest,
+    res: Response,
+    next: NextFunction,
+) => Promise<void> | void;
+
+export const withAuth = (handler: AuthenticatedHandler): RequestHandler => {
+    return async (req, res, next) => {
+        if (!req.userId) {
+            return next(new AppError('Unauthorized', 401));
+        }
+        try {
+            await handler(req as AuthenticatedRequest, res, next);
+        } catch (err) {
+            next(err);
+        }
+    };
 };

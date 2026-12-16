@@ -1,40 +1,24 @@
-import { Request, Response, NextFunction } from 'express';
+import { withAuth } from '../../middlewares/requireAuth.middleware';
 import { UsersService } from './users.service';
 
 export const UsersController = {
-  getMe: async (req: Request, res: Response, next: NextFunction): Promise<void> => {
-    try {
-      const result = await UsersService.getMe(req.userId!);
-      res.status(200).json(result);
-    } catch (err) {
-      next(err);
-    }
-  },
+  getMe: withAuth(async (req, res): Promise<void> => {
+    const result = await UsersService.getMe(req.userId);
+    res.status(200).json(result);
+  }),
 
-  updateGoals: async (req: Request, res: Response, next: NextFunction): Promise<void> => {
-    try {
-      const result = await UsersService.updateGoals(req.userId!, req.body);
-      res.status(200).json(result);
-    } catch (err) {
-      next(err);
-    }
-  },
+  updateGoals: withAuth(async (req, res): Promise<void> => {
+    const result = await UsersService.updateGoals(req.userId, req.body);
+    res.status(200).json(result);
+  }),
 
-  updateSettings: async (req: Request, res: Response, next: NextFunction): Promise<void> => {
-    try {
-      const result = await UsersService.updateSettings(req.userId!, req.body);
-      res.status(200).json(result);
-    } catch (err) {
-      next(err);
-    }
-  },
+  updateSettings: withAuth(async (req, res): Promise<void> => {
+    const result = await UsersService.updateSettings(req.userId, req.body);
+    res.status(200).json(result);
+  }),
 
-  deleteMe: async (req: Request, res: Response, next: NextFunction): Promise<void> => {
-    try {
-      await UsersService.deleteMe(req.userId!);
-      res.status(204).send();
-    } catch (err) {
-      next(err);
-    }
-  },
+  deleteMe: withAuth(async (req, res): Promise<void> => {
+    await UsersService.deleteMe(req.userId);
+    res.status(204).send();
+  }),
 };
