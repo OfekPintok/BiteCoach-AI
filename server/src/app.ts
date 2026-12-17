@@ -25,6 +25,7 @@ export const createApp = (deps?: CreateAppDeps): Express => {
     new AiService({
       providers: createProviders(env),
       providerTimeoutMs: env.AI_PROVIDER_TIMEOUT_MS,
+      totalTimeoutMs: env.AI_TOTAL_TIMEOUT_MS,
       logger,
     });
 

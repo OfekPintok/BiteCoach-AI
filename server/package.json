@@ -5,8 +5,9 @@
   "main": "dist/server.js",
   "scripts": {
     "test": "vitest run",
+    "test:ai-live": "tsx scripts/ai-live-check.ts",
     "dev": "tsx watch src/server.ts",
-    "build": "tsc",
+    "build": "tsc -p tsconfig.build.json",
     "start": "node dist/server.js",
     "lint": "eslint \"src/**/*.ts\"",
     "lint:fix": "eslint \"src/**/*.ts\" --fix",

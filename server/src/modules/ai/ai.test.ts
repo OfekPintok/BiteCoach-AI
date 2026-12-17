@@ -37,7 +37,7 @@ describe('POST /sdk/v1/ai/parse HTTP integration', () => {
 
   it('returns 401 when Authorization header is missing or invalid', async () => {
     const app = createApp({
-      aiService: new AiService({ providers: [], providerTimeoutMs: 1000 }),
+      aiService: new AiService({ providers: [], providerTimeoutMs: 1000, totalTimeoutMs: 5000 }),
     });
 
     const missing = await request(app).post('/sdk/v1/ai/parse').send({ text: 'apple' });
@@ -56,7 +56,11 @@ describe('POST /sdk/v1/ai/parse HTTP integration', () => {
       parseMeal: vi.fn().mockResolvedValue(validMealJson),
     };
     const app = createApp({
-      aiService: new AiService({ providers: [provider], providerTimeoutMs: 1000 }),
+      aiService: new AiService({
+        providers: [provider],
+        providerTimeoutMs: 1000,
+        totalTimeoutMs: 5000,
+      }),
     });
 
     const invalidCases = [
@@ -85,7 +89,11 @@ describe('POST /sdk/v1/ai/parse HTTP integration', () => {
       parseMeal: vi.fn().mockResolvedValue(validMealJson),
     };
     const app = createApp({
-      aiService: new AiService({ providers: [provider], providerTimeoutMs: 1000 }),
+      aiService: new AiService({
+        providers: [provider],
+        providerTimeoutMs: 1000,
+        totalTimeoutMs: 5000,
+      }),
     });
 
     const res = await request(app)
@@ -116,7 +124,11 @@ describe('POST /sdk/v1/ai/parse HTTP integration', () => {
       parseMeal: vi.fn().mockResolvedValue('{"isMeal": false}'),
     };
     const app = createApp({
-      aiService: new AiService({ providers: [provider], providerTimeoutMs: 1000 }),
+      aiService: new AiService({
+        providers: [provider],
+        providerTimeoutMs: 1000,
+        totalTimeoutMs: 5000,
+      }),
     });
 
     const res = await request(app)
@@ -134,7 +146,11 @@ describe('POST /sdk/v1/ai/parse HTTP integration', () => {
       parseMeal: vi.fn().mockRejectedValue(new Error('upstream down')),
     };
     const app = createApp({
-      aiService: new AiService({ providers: [provider], providerTimeoutMs: 1000 }),
+      aiService: new AiService({
+        providers: [provider],
+        providerTimeoutMs: 1000,
+        totalTimeoutMs: 5000,
+      }),
     });
 
     const res = await request(app)
@@ -157,7 +173,11 @@ describe('POST /sdk/v1/ai/parse HTTP integration', () => {
       ),
     };
     const app = createApp({
-      aiService: new AiService({ providers: [provider], providerTimeoutMs: 30 }),
+      aiService: new AiService({
+        providers: [provider],
+        providerTimeoutMs: 30,
+        totalTimeoutMs: 500,
+      }),
     });
 
     const res = await request(app)
@@ -171,7 +191,7 @@ describe('POST /sdk/v1/ai/parse HTTP integration', () => {
 
   it('returns 503 SERVICE_UNAVAILABLE when no providers are configured', async () => {
     const app = createApp({
-      aiService: new AiService({ providers: [], providerTimeoutMs: 1000 }),
+      aiService: new AiService({ providers: [], providerTimeoutMs: 1000, totalTimeoutMs: 5000 }),
     });
 
     const res = await request(app)
