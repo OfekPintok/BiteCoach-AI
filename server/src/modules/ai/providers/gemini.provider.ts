@@ -7,6 +7,13 @@ export interface GeminiProviderConfig {
   model: string;
 }
 
+const extractResponseText = (text: unknown): string => {
+  if (typeof text !== 'string' || text.trim().length === 0) {
+    throw new Error('Gemini returned an empty response');
+  }
+  return text;
+};
+
 export class GeminiProvider implements LlmProvider {
   public readonly name = 'gemini';
   private readonly apiKey: string;
@@ -20,6 +27,8 @@ export class GeminiProvider implements LlmProvider {
 
   private getClient(): GoogleGenAI {
     if (!this.client) {
+      // Lazily constructed so tests/startups that never call Gemini skip SDK setup.
+      // Retries are disabled so AiService owns timeout budgets and provider fallback directly.
       this.client = new GoogleGenAI({
         apiKey: this.apiKey,
         httpOptions: {
@@ -45,11 +54,6 @@ export class GeminiProvider implements LlmProvider {
       },
     });
 
-    const text = response.text;
-    if (typeof text !== 'string' || text.trim().length === 0) {
-      throw new Error('Gemini returned an empty response');
-    }
-
-    return text;
+    return extractResponseText(response.text);
   }
 }

@@ -16,3 +16,26 @@ export class AiError extends Error {
     Object.setPrototypeOf(this, new.target.prototype);
   }
 }
+
+export interface ProviderUpstreamErrorOptions {
+  provider: string;
+  statusCode: number;
+  message: string;
+}
+
+/**
+ * Vendor-agnostic upstream HTTP error raised by LLM provider adapters.
+ * Kept here so `AiService` never depends on a concrete provider implementation.
+ */
+export class ProviderUpstreamError extends Error {
+  public readonly provider: string;
+  public readonly statusCode: number;
+
+  constructor(options: ProviderUpstreamErrorOptions) {
+    super(options.message);
+    this.name = 'ProviderUpstreamError';
+    this.provider = options.provider;
+    this.statusCode = options.statusCode;
+    Object.setPrototypeOf(this, new.target.prototype);
+  }
+}

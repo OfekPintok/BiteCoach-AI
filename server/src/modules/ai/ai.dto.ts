@@ -16,11 +16,11 @@ export const ParseMealRequestSchema = z.object({
 export type ParseMealRequest = z.infer<typeof ParseMealRequestSchema>;
 
 export const RawLlmMacrosSchema = z.object({
-  calories: z.number().finite().nonnegative(),
-  proteinGrams: z.number().finite().nonnegative(),
-  carbsGrams: z.number().finite().nonnegative(),
-  fatGrams: z.number().finite().nonnegative(),
-  waterMl: z.number().finite().nonnegative().optional(),
+  calories: z.number().nonnegative(),
+  proteinGrams: z.number().nonnegative(),
+  carbsGrams: z.number().nonnegative(),
+  fatGrams: z.number().nonnegative(),
+  waterMl: z.number().nonnegative().optional(),
 });
 export type RawLlmMacros = z.infer<typeof RawLlmMacrosSchema>;
 
@@ -28,7 +28,7 @@ export const RawLlmMealItemSchema = z.object({
   name: z.string().trim().min(1),
   emoji: z.string(),
   portionDescription: z.string(),
-  grams: z.number().finite().nonnegative(),
+  grams: z.number().nonnegative(),
   macros: RawLlmMacrosSchema,
 });
 export type RawLlmMealItem = z.infer<typeof RawLlmMealItemSchema>;

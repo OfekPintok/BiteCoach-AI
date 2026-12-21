@@ -4,6 +4,7 @@ import {
   MealMacrosDto,
   ParseMealResponse,
   ParseMealResponseSchema,
+  RawLlmMealItem,
   RawLlmMealResponseSchema,
 } from './ai.dto';
 
@@ -16,47 +17,35 @@ const FENCED_JSON_REGEX = /^```(?:json)?[ \t]*(?:\r?\n)?([\s\S]*?)(?:\r?\n)?```$
 export const stripJsonFences = (raw: string): string => {
   const trimmed = raw.trim();
   const match = FENCED_JSON_REGEX.exec(trimmed);
-  if (match) {
-    return match[1].trim();
-  }
-  return trimmed;
+  return match ? match[1].trim() : trimmed;
 };
 
-const roundNonNegativeInt = (value: number): number => {
-  const rounded = Math.round(value);
-  return Object.is(rounded, -0) ? 0 : rounded;
-};
+// `Object.is` catches JavaScript's `-0`, which can leak out of rounding/normalization.
+const normalizeZero = (value: number): number => (Object.is(value, -0) ? 0 : value);
 
-const roundOneDecimal = (value: number): number => {
-  const rounded = Math.round(value * 10) / 10;
-  return Object.is(rounded, -0) ? 0 : rounded;
-};
+const roundNonNegativeInt = (value: number): number => normalizeZero(Math.round(value));
 
-export const normalizeAndBuildMealResponse = (raw: string): NormalizedMealResult => {
-  const cleaned = stripJsonFences(raw);
-  const parsedJson: unknown = JSON.parse(cleaned);
-  const validated = RawLlmMealResponseSchema.parse(parsedJson);
+const roundOneDecimal = (value: number): number => normalizeZero(Math.round(value * 10) / 10);
 
-  if (!validated.isMeal) {
-    return { kind: 'NOT_A_MEAL' };
-  }
+const toMealItemDto = (item: RawLlmMealItem): MealItemDto => ({
+  id: randomUUID(),
+  name: item.name,
+  emoji: item.emoji,
+  portionDescription: item.portionDescription,
+  grams: roundNonNegativeInt(item.grams),
+  macros: {
+    calories: roundNonNegativeInt(item.macros.calories),
+    proteinGrams: roundOneDecimal(item.macros.proteinGrams),
+    carbsGrams: roundOneDecimal(item.macros.carbsGrams),
+    fatGrams: roundOneDecimal(item.macros.fatGrams),
+    waterMl: roundNonNegativeInt(item.macros.waterMl ?? 0),
+  },
+});
 
-  const items: MealItemDto[] = validated.items.map((item) => ({
-    id: randomUUID(),
-    name: item.name,
-    emoji: item.emoji,
-    portionDescription: item.portionDescription,
-    grams: roundNonNegativeInt(item.grams),
-    macros: {
-      calories: roundNonNegativeInt(item.macros.calories),
-      proteinGrams: roundOneDecimal(item.macros.proteinGrams),
-      carbsGrams: roundOneDecimal(item.macros.carbsGrams),
-      fatGrams: roundOneDecimal(item.macros.fatGrams),
-      waterMl: roundNonNegativeInt(item.macros.waterMl ?? 0),
-    },
-  }));
-
-  const totals: MealMacrosDto = items.reduce<MealMacrosDto>(
+// Sum item calories directly instead of computing 4P + 4C + 9F so displayed totals always match
+// the sum of the individual item cards (fiber, alcohol, and label rounding cause formula drift).
+const sumItemMacros = (items: MealItemDto[]): MealMacrosDto =>
+  items.reduce<MealMacrosDto>(
     (acc, item) => ({
       calories: acc.calories + item.macros.calories,
       proteinGrams: roundOneDecimal(acc.proteinGrams + item.macros.proteinGrams),
@@ -72,6 +61,18 @@ export const normalizeAndBuildMealResponse = (raw: string): NormalizedMealResult
       waterMl: 0,
     },
   );
+
+export const normalizeAndBuildMealResponse = (raw: string): NormalizedMealResult => {
+  const cleaned = stripJsonFences(raw);
+  const parsedJson: unknown = JSON.parse(cleaned);
+  const validated = RawLlmMealResponseSchema.parse(parsedJson);
+
+  if (!validated.isMeal) {
+    return { kind: 'NOT_A_MEAL' };
+  }
+
+  const items = validated.items.map(toMealItemDto);
+  const totals = sumItemMacros(items);
 
   const response = ParseMealResponseSchema.parse({
     openingText: validated.openingText,

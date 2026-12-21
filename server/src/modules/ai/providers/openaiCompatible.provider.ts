@@ -1,31 +1,16 @@
 import { z } from 'zod';
+import { ProviderUpstreamError, type ProviderUpstreamErrorOptions } from '../ai.errors';
 import { buildMealParsePrompts } from '../ai.prompts';
 import { LlmParseMealInput, LlmProvider } from './llm.provider';
+
+// Re-exported for backwards compatibility with existing imports and tests.
+export { ProviderUpstreamError, type ProviderUpstreamErrorOptions };
 
 export interface OpenAiCompatibleProviderConfig {
   name: string;
   apiKey: string;
   baseUrl: string;
   model: string;
-}
-
-export interface ProviderUpstreamErrorOptions {
-  provider: string;
-  statusCode: number;
-  message: string;
-}
-
-export class ProviderUpstreamError extends Error {
-  public readonly provider: string;
-  public readonly statusCode: number;
-
-  constructor(options: ProviderUpstreamErrorOptions) {
-    super(options.message);
-    this.name = 'ProviderUpstreamError';
-    this.provider = options.provider;
-    this.statusCode = options.statusCode;
-    Object.setPrototypeOf(this, new.target.prototype);
-  }
 }
 
 const OpenAiChatCompletionResponseSchema = z.object({
@@ -48,6 +33,35 @@ const createAbortError = (): Error => {
   return err;
 };
 
+const normalizeEndpointUrl = (baseUrl: string): string =>
+  `${baseUrl.trim().replace(/\/+$/, '')}/chat/completions`;
+
+const buildChatCompletionRequestInit = (
+  apiKey: string,
+  model: string,
+  input: LlmParseMealInput,
+  signal: AbortSignal,
+): RequestInit => {
+  const { systemPrompt, userPrompt } = buildMealParsePrompts(input);
+
+  return {
+    method: 'POST',
+    headers: {
+      'Content-Type': 'application/json',
+      Authorization: `Bearer ${apiKey}`,
+    },
+    body: JSON.stringify({
+      model,
+      messages: [
+        { role: 'system', content: systemPrompt },
+        { role: 'user', content: userPrompt },
+      ],
+      response_format: { type: 'json_object' },
+    }),
+    signal,
+  };
+};
+
 const sanitizeErrorSnippet = (rawBody: string, apiKey: string): string => {
   const withoutSecret = apiKey.length > 0 ? rawBody.split(apiKey).join('[REDACTED]') : rawBody;
   const normalized = withoutSecret.replace(/\s+/g, ' ').trim();
@@ -55,6 +69,50 @@ const sanitizeErrorSnippet = (rawBody: string, apiKey: string): string => {
     return normalized;
   }
   return `${normalized.slice(0, MAX_ERROR_SNIPPET_LENGTH)}...`;
+};
+
+const buildUpstreamError = async (
+  providerName: string,
+  response: Response,
+  apiKey: string,
+  signal: AbortSignal,
+): Promise<ProviderUpstreamError> => {
+  if (signal.aborted) {
+    throw signal.reason ?? createAbortError();
+  }
+
+  // Read error bodies as text rather than JSON: gateways and proxies often return HTML or plain text.
+  let rawErrorBody = '';
+  try {
+    rawErrorBody = await response.text();
+  } catch (readErr) {
+    if (signal.aborted) {
+      throw readErr;
+    }
+  }
+
+  const snippet = sanitizeErrorSnippet(rawErrorBody, apiKey);
+  const message = snippet
+    ? `${providerName} upstream error (${response.status}): ${snippet}`
+    : `${providerName} upstream error (${response.status})`;
+
+  return new ProviderUpstreamError({
+    provider: providerName,
+    statusCode: response.status,
+    message,
+  });
+};
+
+const extractMessageContent = async (providerName: string, response: Response): Promise<string> => {
+  const payload: unknown = await response.json();
+  const parsed = OpenAiChatCompletionResponseSchema.parse(payload);
+  const content = parsed.choices[0].message.content;
+
+  if (content.trim().length === 0) {
+    throw new Error(`${providerName} returned an empty response`);
+  }
+
+  return content;
 };
 
 export class OpenAiCompatibleProvider implements LlmProvider {
@@ -66,65 +124,21 @@ export class OpenAiCompatibleProvider implements LlmProvider {
   constructor(config: OpenAiCompatibleProviderConfig) {
     this.name = config.name;
     this.apiKey = config.apiKey;
-    const normalizedBaseUrl = config.baseUrl.trim().replace(/\/+$/, '');
-    this.endpointUrl = `${normalizedBaseUrl}/chat/completions`;
+    this.endpointUrl = normalizeEndpointUrl(config.baseUrl);
     this.model = config.model;
   }
 
   public async parseMeal(input: LlmParseMealInput, signal: AbortSignal): Promise<string> {
-    const { systemPrompt, userPrompt } = buildMealParsePrompts(input);
+    const response = await fetch(
+      this.endpointUrl,
+      buildChatCompletionRequestInit(this.apiKey, this.model, input, signal),
+    );
 
-    const response = await fetch(this.endpointUrl, {
-      method: 'POST',
-      headers: {
-        'Content-Type': 'application/json',
-        Authorization: `Bearer ${this.apiKey}`,
-      },
-      body: JSON.stringify({
-        model: this.model,
-        messages: [
-          { role: 'system', content: systemPrompt },
-          { role: 'user', content: userPrompt },
-        ],
-        response_format: { type: 'json_object' },
-      }),
-      signal,
-    });
-
+    // Unlike Axios, `fetch` resolves on 4xx/5xx responses and only rejects on network or abort failures.
     if (!response.ok) {
-      if (signal.aborted) {
-        throw signal.reason ?? createAbortError();
-      }
-
-      let rawErrorBody = '';
-      try {
-        rawErrorBody = await response.text();
-      } catch (readErr) {
-        if (signal.aborted) {
-          throw readErr;
-        }
-      }
-
-      const snippet = sanitizeErrorSnippet(rawErrorBody, this.apiKey);
-      const message = snippet
-        ? `${this.name} upstream error (${response.status}): ${snippet}`
-        : `${this.name} upstream error (${response.status})`;
-
-      throw new ProviderUpstreamError({
-        provider: this.name,
-        statusCode: response.status,
-        message,
-      });
+      throw await buildUpstreamError(this.name, response, this.apiKey, signal);
     }
 
-    const payload: unknown = await response.json();
-    const parsed = OpenAiChatCompletionResponseSchema.parse(payload);
-    const content = parsed.choices[0].message.content;
-
-    if (content.trim().length === 0) {
-      throw new Error(`${this.name} returned an empty response`);
-    }
-
-    return content;
+    return extractMessageContent(this.name, response);
   }
 }

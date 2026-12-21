@@ -1,8 +1,7 @@
 import { ParseMealRequest, ParseMealResponse } from './ai.dto';
-import { AiError } from './ai.errors';
+import { AiError, ProviderUpstreamError } from './ai.errors';
 import { normalizeAndBuildMealResponse } from './ai.json';
 import { LlmProvider } from './providers/llm.provider';
-import { ProviderUpstreamError } from './providers/openaiCompatible.provider';
 
 export interface AiLogger {
   warn(obj: Record<string, unknown>, msg: string): void;
@@ -19,10 +18,84 @@ export interface ParseMealOptions {
   signal?: AbortSignal;
 }
 
+interface LinkedAbort {
+  /** Owner handle that triggers cancellation on timeout or parent abort. */
+  controller: AbortController;
+  didTimeout: () => boolean;
+  cleanup: () => void;
+}
+
+type AttemptOutcome =
+  | { kind: 'SUCCESS'; response: ParseMealResponse }
+  | { kind: 'TIMEOUT' }
+  | { kind: 'UPSTREAM_FAILED' };
+
+type FailureLogParams =
+  | {
+      kind: 'TOTAL_TIMEOUT';
+      provider: string;
+      fallbackUsed: boolean;
+      latencyMs: number;
+    }
+  | {
+      kind: 'TIMEOUT';
+      provider: string;
+      fallbackUsed: boolean;
+      latencyMs: number;
+    }
+  | {
+      kind: 'UPSTREAM_FAILED';
+      provider: string;
+      fallbackUsed: boolean;
+      latencyMs: number;
+      statusCode: number | undefined;
+      errorName: string;
+    };
+
 const createAbortError = (): Error => {
   const err = new Error('The operation was aborted');
   err.name = 'AbortError';
   return err;
+};
+
+/**
+ * Creates a child `AbortController` bounded by `timeoutMs` and optionally linked to a
+ * read-only `parentSignal` (like a Kotlin `Job` child scope with `withTimeout`).
+ * Callers pass `controller.signal` downstream and MUST invoke `cleanup()` in `finally`:
+ * `{ once: true }` does not remove listeners when no abort fires, and timers stay alive.
+ */
+const createLinkedAbort = (
+  timeoutMs: number,
+  timeoutReason: string,
+  parentSignal?: AbortSignal,
+): LinkedAbort => {
+  const controller = new AbortController();
+  let timedOut = false;
+
+  const timer = setTimeout(() => {
+    timedOut = true;
+    controller.abort(new Error(timeoutReason));
+  }, timeoutMs);
+
+  const onParentAbort = (): void => {
+    controller.abort(parentSignal?.reason ?? createAbortError());
+  };
+
+  // Abort events do not fire retroactively, so check `.aborted` before subscribing.
+  if (parentSignal?.aborted) {
+    onParentAbort();
+  } else {
+    parentSignal?.addEventListener('abort', onParentAbort, { once: true });
+  }
+
+  return {
+    controller,
+    didTimeout: () => timedOut,
+    cleanup: () => {
+      clearTimeout(timer);
+      parentSignal?.removeEventListener('abort', onParentAbort);
+    },
+  };
 };
 
 const extractStatusCode = (err: unknown): number | undefined => {
@@ -63,138 +136,147 @@ export class AiService {
     }
 
     const callerSignal = options?.signal;
-    if (callerSignal?.aborted) {
-      throw callerSignal.reason ?? createAbortError();
-    }
-
-    const overallController = new AbortController();
-    let overallTimedOut = false;
-
-    const overallTimer = setTimeout(() => {
-      overallTimedOut = true;
-      overallController.abort(new Error('Total AI timeout'));
-    }, this.totalTimeoutMs);
-
-    const onCallerAbort = (): void => {
-      overallController.abort(callerSignal?.reason ?? createAbortError());
-    };
-
-    callerSignal?.addEventListener('abort', onCallerAbort, { once: true });
-
+    const overall = createLinkedAbort(this.totalTimeoutMs, 'Total AI timeout', callerSignal);
     let lastFailureWasTimeout = false;
 
     try {
       for (let index = 0; index < this.providers.length; index += 1) {
-        if (callerSignal?.aborted) {
-          throw callerSignal.reason ?? createAbortError();
+        this.assertCanContinue(callerSignal, overall.didTimeout());
+
+        const outcome = await this.executeProviderAttempt(
+          this.providers[index],
+          input,
+          callerSignal,
+          overall,
+          index > 0,
+        );
+
+        if (outcome.kind === 'SUCCESS') {
+          return outcome.response;
         }
-        if (overallTimedOut) {
-          throw new AiError('TIMEOUT', 504, 'AI parsing request timed out');
-        }
-
-        const provider = this.providers[index];
-        const fallbackUsed = index > 0;
-        const attemptController = new AbortController();
-        let providerTimedOut = false;
-
-        const providerTimer = setTimeout(() => {
-          providerTimedOut = true;
-          attemptController.abort(new Error('Provider timeout'));
-        }, this.providerTimeoutMs);
-
-        const onOverallAbort = (): void => {
-          attemptController.abort(overallController.signal.reason);
-        };
-
-        if (overallController.signal.aborted) {
-          attemptController.abort(overallController.signal.reason);
-        } else {
-          overallController.signal.addEventListener('abort', onOverallAbort, { once: true });
-        }
-
-        const startedAt = Date.now();
-        try {
-          const raw = await provider.parseMeal(input, attemptController.signal);
-
-          if (callerSignal?.aborted) {
-            throw callerSignal.reason ?? createAbortError();
-          }
-          if (overallTimedOut) {
-            throw new AiError('TIMEOUT', 504, 'AI parsing request timed out');
-          }
-
-          const normalized = normalizeAndBuildMealResponse(raw);
-          if (normalized.kind === 'NOT_A_MEAL') {
-            throw new AiError('NOT_A_MEAL', 422, 'Input does not describe a meal');
-          }
-
-          return normalized.response;
-        } catch (err) {
-          if (err instanceof AiError) {
-            throw err;
-          }
-
-          if (callerSignal?.aborted) {
-            throw err;
-          }
-
-          const latencyMs = Date.now() - startedAt;
-
-          if (overallTimedOut) {
-            this.logger?.warn(
-              {
-                provider: provider.name,
-                fallbackUsed,
-                latencyMs,
-                statusCode: undefined,
-                reason: 'TOTAL_TIMEOUT',
-              },
-              'AI total timeout budget exceeded',
-            );
-            throw new AiError('TIMEOUT', 504, 'AI parsing request timed out');
-          }
-
-          if (providerTimedOut) {
-            lastFailureWasTimeout = true;
-            this.logger?.warn(
-              {
-                provider: provider.name,
-                fallbackUsed,
-                latencyMs,
-                statusCode: undefined,
-                reason: 'TIMEOUT',
-              },
-              'AI provider request timed out',
-            );
-            continue;
-          }
-
-          lastFailureWasTimeout = false;
-          this.logger?.warn(
-            {
-              provider: provider.name,
-              fallbackUsed,
-              latencyMs,
-              statusCode: extractStatusCode(err),
-              reason: 'UPSTREAM_FAILED',
-              errorName: err instanceof Error ? err.name : 'UnknownError',
-            },
-            'AI provider failed to parse meal',
-          );
-        } finally {
-          clearTimeout(providerTimer);
-          overallController.signal.removeEventListener('abort', onOverallAbort);
-        }
+        lastFailureWasTimeout = outcome.kind === 'TIMEOUT';
       }
 
-      if (lastFailureWasTimeout || overallTimedOut) {
+      if (lastFailureWasTimeout || overall.didTimeout()) {
         throw new AiError('TIMEOUT', 504, 'AI parsing request timed out');
       }
 
       throw new AiError('UPSTREAM_FAILED', 502, 'AI parsing failed');
     } finally {
-      clearTimeout(overallTimer);
-      callerSignal?.removeEventListener('abort', onCallerAbort);
+      overall.cleanup();
     }
+  }
+
+  private assertCanContinue(callerSignal: AbortSignal | undefined, overallTimedOut: boolean): void {
+    // Precedence: caller cancellation always beats timeout mapping (never return 504 on client abort).
+    if (callerSignal?.aborted) {
+      throw callerSignal.reason ?? createAbortError();
+    }
+    if (overallTimedOut) {
+      throw new AiError('TIMEOUT', 504, 'AI parsing request timed out');
+    }
+  }
+
+  private async executeProviderAttempt(
+    provider: LlmProvider,
+    input: ParseMealRequest,
+    callerSignal: AbortSignal | undefined,
+    overall: LinkedAbort,
+    fallbackUsed: boolean,
+  ): Promise<AttemptOutcome> {
+    const attempt = createLinkedAbort(
+      this.providerTimeoutMs,
+      'Provider timeout',
+      overall.controller.signal,
+    );
+    const startedAt = Date.now();
+
+    try {
+      const raw = await provider.parseMeal(input, attempt.controller.signal);
+      this.assertCanContinue(callerSignal, overall.didTimeout());
+
+      const normalized = normalizeAndBuildMealResponse(raw);
+      if (normalized.kind === 'NOT_A_MEAL') {
+        throw new AiError('NOT_A_MEAL', 422, 'Input does not describe a meal');
+      }
+
+      return { kind: 'SUCCESS', response: normalized.response };
+    } catch (err) {
+      // Domain errors (e.g. NOT_A_MEAL) are final answers — never retry them on another provider.
+      if (err instanceof AiError) {
+        throw err;
+      }
+
+      // Preserve the abort error so client disconnects are never misreported as 504 TIMEOUT.
+      if (callerSignal?.aborted) {
+        throw err;
+      }
+
+      const latencyMs = Date.now() - startedAt;
+
+      if (overall.didTimeout()) {
+        this.logAttemptFailure({
+          kind: 'TOTAL_TIMEOUT',
+          provider: provider.name,
+          fallbackUsed,
+          latencyMs,
+        });
+        throw new AiError('TIMEOUT', 504, 'AI parsing request timed out');
+      }
+
+      if (attempt.didTimeout()) {
+        this.logAttemptFailure({
+          kind: 'TIMEOUT',
+          provider: provider.name,
+          fallbackUsed,
+          latencyMs,
+        });
+        return { kind: 'TIMEOUT' };
+      }
+
+      this.logAttemptFailure({
+        kind: 'UPSTREAM_FAILED',
+        provider: provider.name,
+        fallbackUsed,
+        latencyMs,
+        statusCode: extractStatusCode(err),
+        errorName: err instanceof Error ? err.name : 'UnknownError',
+      });
+      return { kind: 'UPSTREAM_FAILED' };
+    } finally {
+      attempt.cleanup();
+    }
+  }
+
+  private logAttemptFailure(params: FailureLogParams): void {
+    const { provider, fallbackUsed, latencyMs } = params;
+
+    if (params.kind === 'TOTAL_TIMEOUT') {
+      this.logger?.warn(
+        { provider, fallbackUsed, latencyMs, statusCode: undefined, reason: 'TOTAL_TIMEOUT' },
+        'AI total timeout budget exceeded',
+      );
+      return;
+    }
+
+    if (params.kind === 'TIMEOUT') {
+      this.logger?.warn(
+        { provider, fallbackUsed, latencyMs, statusCode: undefined, reason: 'TIMEOUT' },
+        'AI provider request timed out',
+      );
+      return;
+    }
+
+    this.logger?.warn(
+      {
+        provider,
+        fallbackUsed,
+        latencyMs,
+        statusCode: params.statusCode,
+        reason: 'UPSTREAM_FAILED',
+        errorName: params.errorName,
+      },
+      'AI provider failed to parse meal',
+    );
   }
 }
