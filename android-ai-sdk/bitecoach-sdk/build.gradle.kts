@@ -10,6 +10,10 @@ android {
     namespace = "com.bitecoach.sdk"
     compileSdk = 37
 
+    kotlin {
+        explicitApi()
+    }
+
     defaultConfig {
         minSdk = 24
         consumerProguardFiles("consumer-rules.pro")
@@ -24,10 +28,6 @@ android {
             )
         }
     }
-}
-
-kotlin {
-    explicitApi()
 }
 
 dependencies {
